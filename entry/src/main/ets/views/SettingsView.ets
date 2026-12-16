@@ -1,10 +1,12 @@
 import { errorMessage } from '../common/CancelToken';
 import { ModelConfig } from '../domain/models/ModelConfig';
 import { AgentController } from '../service/AgentController';
-import { UI_BG, UI_BORDER, UI_CARD, UI_DANGER, UI_ERROR_BORDER, UI_PRIMARY, UI_PRIMARY_SOFT, UI_SUBTLE, UI_TEXT } from './UiTheme';
+import { fadeTransition, MOTION_FAST, MOTION_NORMAL, MotionReveal, motion, popTransition } from './Motion';
+import { ProunEmblem } from './ProunEmblem';
+import { UI_INK, UI_INK_SOFT, UI_LINE_SOFT, UI_MUTED, UI_ON_INK, UI_PAPER, UI_PAPER_LIGHT, UI_RED } from './UiTheme';
 
 /**
- * 模型配置视图：增删改模型配置、设为当前与测试连接。
+ * 模型配置视图：构成主义表单与控制块，支持增删改、设为当前与连接测试。
  */
 @ComponentV2
 export struct SettingsView {
@@ -20,6 +22,10 @@ export struct SettingsView {
   @Local streamEnabled: boolean = true;
   @Local testing: boolean = false;
   @Local saving: boolean = false;
+  @Local pendingDeleteId: string = '';
+  @Local pendingDeleteTitle: string = '';
+  @Local shown: boolean = false;
+  @Local streamPressed: boolean = false;
 
   /**
    * 显示短提示。
@@ -33,15 +39,17 @@ export struct SettingsView {
    * 打开新增配置表单。
    */
   private startNew(): void {
-    this.editingId = '';
-    this.nameInput = '';
-    this.baseUrlInput = 'https://api.openai.com/v1';
-    this.apiKeyInput = '';
-    this.modelInput = '';
-    this.temperatureInput = '0.7';
-    this.maxTokensInput = '2048';
-    this.streamEnabled = true;
-    this.formVisible = true;
+    this.getUIContext().animateTo(motion(MOTION_NORMAL), () => {
+      this.editingId = '';
+      this.nameInput = '';
+      this.baseUrlInput = 'https://api.openai.com/v1';
+      this.apiKeyInput = '';
+      this.modelInput = '';
+      this.temperatureInput = '0.7';
+      this.maxTokensInput = '2048';
+      this.streamEnabled = true;
+      this.formVisible = true;
+    });
   }
 
   /**
@@ -49,24 +57,28 @@ export struct SettingsView {
    * @param config 已有配置。
    */
   private startEdit(config: ModelConfig): void {
-    this.editingId = config.id;
-    this.nameInput = config.name;
-    this.baseUrlInput = config.baseUrl;
-    this.apiKeyInput = '';
-    this.modelInput = config.model;
-    this.temperatureInput = `${config.temperature}`;
-    this.maxTokensInput = `${config.maxTokens}`;
-    this.streamEnabled = config.streamEnabled;
-    this.formVisible = true;
+    this.getUIContext().animateTo(motion(MOTION_NORMAL), () => {
+      this.editingId = config.id;
+      this.nameInput = config.name;
+      this.baseUrlInput = config.baseUrl;
+      this.apiKeyInput = '';
+      this.modelInput = config.model;
+      this.temperatureInput = `${config.temperature}`;
+      this.maxTokensInput = `${config.maxTokens}`;
+      this.streamEnabled = config.streamEnabled;
+      this.formVisible = true;
+    });
   }
 
   /**
    * 关闭并重置表单。
    */
   private closeForm(): void {
-    this.formVisible = false;
-    this.editingId = '';
-    this.apiKeyInput = '';
+    this.getUIContext().animateTo(motion(MOTION_FAST), () => {
+      this.formVisible = false;
+      this.editingId = '';
+      this.apiKeyInput = '';
+    });
   }
 
   /**
@@ -149,31 +161,35 @@ export struct SettingsView {
   }
 
   /**
-   * 弹出删除配置确认框。
+   * 打开删除配置确认面板。
    * @param config 配置。
    */
-  private async confirmDelete(config: ModelConfig): Promise<void> {
-    try {
-      const result = await this.getUIContext().getPromptAction().showDialog({
-        title: '删除模型配置',
-        message: `确定删除“${config.name}”及其密钥吗？`,
-        buttons: [
-          { text: '取消', color: '#6B7280' },
-          { text: '删除', color: '#DC2626' }
-        ]
-      });
-      if (result.index === 1) {
-        await this.doDelete(config.id);
-      }
-    } catch (err) {
-    }
+  private askDelete(config: ModelConfig): void {
+    this.getUIContext().animateTo(motion(MOTION_NORMAL), () => {
+      this.pendingDeleteId = config.id;
+      this.pendingDeleteTitle = config.name;
+    });
   }
 
   /**
-   * 执行删除配置。
-   * @param configId 配置 ID。
+   * 关闭删除确认面板。
    */
-  private async doDelete(configId: string): Promise<void> {
+  private cancelDelete(): void {
+    this.getUIContext().animateTo(motion(MOTION_FAST), () => {
+      this.pendingDeleteId = '';
+      this.pendingDeleteTitle = '';
+    });
+  }
+
+  /**
+   * 确认删除配置。
+   */
+  private async confirmDelete(): Promise<void> {
+    const configId = this.pendingDeleteId;
+    if (configId.length === 0) {
+      return;
+    }
+    this.cancelDelete();
     try {
       await this.controller.deleteConfig(configId);
       if (this.editingId === configId) {
@@ -186,323 +202,630 @@ export struct SettingsView {
   }
 
   build() {
-    Scroll() {
-      Column({ space: 12 }) {
-        Row() {
-          Column({ space: 2 }) {
-            Text('模型配置')
-              .fontSize(18)
+    Stack({ alignContent: Alignment.Center }) {
+      Scroll() {
+        Column({ space: 14 }) {
+          Row({ space: 12 }) {
+            Text('03')
+              .fontSize(42)
               .fontWeight(FontWeight.Bold)
-              .fontColor(UI_TEXT)
-            Text('OpenAI 兼容接口，API Key 仅保存在本机安全存储')
-              .fontSize(12)
-              .fontColor(UI_SUBTLE)
-          }
-          .alignItems(HorizontalAlign.Start)
-          .layoutWeight(1)
+              .fontColor(UI_RED)
+              .lineHeight(44)
 
-          Button('新增配置')
-            .height(36)
-            .fontSize(14)
-            .backgroundColor(UI_PRIMARY)
-            .fontColor('#FFFFFF')
-            .onClick(() => {
-              this.startNew();
-            })
+            Column({ space: 2 }) {
+              Text('模型配置')
+                .fontSize(20)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(UI_INK)
+              Text('MODELS / OPENAI COMPATIBLE')
+                .fontSize(9)
+                .letterSpacing(1.3)
+                .fontColor(UI_MUTED)
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+
+            Button('+ 新增')
+              .type(ButtonType.Normal)
+              .borderRadius(0)
+              .height(40)
+              .fontSize(13)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(UI_ON_INK)
+              .backgroundColor(UI_INK)
+              .border({ width: 2, color: UI_INK })
+              .shadow({ radius: 1, color: UI_RED, offsetX: 3, offsetY: 3 })
+              .onClick(() => {
+                this.startNew();
+              })
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
+
+          Divider()
+            .strokeWidth(2)
+            .color(UI_INK)
+
+          if (this.controller.configs.length === 0 && !this.formVisible) {
+            MotionReveal() {
+              this.EmptyConfigs()
+            }
+          }
+
+          ForEach(this.controller.configs, (config: ModelConfig) => {
+            MotionReveal() {
+              this.ConfigCard(config)
+            }
+          }, (config: ModelConfig) => config.id)
+
+          if (this.formVisible) {
+            this.ConfigForm()
+          }
+
+          Row({ space: 8 }) {
+            Column()
+              .width(8)
+              .height(8)
+              .backgroundColor(UI_RED)
+            Text('工具调用需要模型支持 OpenAI function calling（tools）协议。')
+              .fontSize(11)
+              .lineHeight(16)
+              .fontColor(UI_MUTED)
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Top)
         }
         .width('100%')
-
-        if (this.controller.configs.length === 0 && !this.formVisible) {
-          this.EmptyConfigs()
-        }
-
-        ForEach(this.controller.configs, (config: ModelConfig) => {
-          this.ConfigCard(config)
-        }, (config: ModelConfig) => config.id)
-
-        if (this.formVisible) {
-          this.ConfigForm()
-        }
-
-        Text('提示：工具调用需要模型支持 OpenAI function calling（tools）协议，不支持时请更换模型。')
-          .fontSize(12)
-          .fontColor(UI_SUBTLE)
-          .width('100%')
+        .padding({ left: 14, right: 18, top: 14, bottom: 24 })
+        .alignItems(HorizontalAlign.Start)
       }
       .width('100%')
-      .padding(16)
-      .alignItems(HorizontalAlign.Start)
+      .height('100%')
+      .scrollBar(BarState.Off)
+      .backgroundColor(UI_PAPER)
+
+      if (this.pendingDeleteId.length > 0) {
+        this.DeleteOverlay()
+      }
     }
     .width('100%')
     .height('100%')
-    .scrollBar(BarState.Off)
-    .backgroundColor(UI_BG)
+    .backgroundColor(UI_PAPER)
+    .opacity(this.shown ? 1 : 0)
+    .translate({ y: this.shown ? 0 : 10 })
+    .animation(motion(MOTION_NORMAL))
+    .onAppear(() => {
+      this.shown = true;
+    })
   }
 
   @Builder
   EmptyConfigs() {
-    Column({ space: 8 }) {
-      Text('还没有模型配置')
-        .fontSize(15)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(UI_TEXT)
-      Text('点击“新增配置”，填写 Base URL、模型名称与 API Key 即可开始使用。')
-        .fontSize(13)
-        .fontColor(UI_SUBTLE)
-        .textAlign(TextAlign.Center)
+    Column() {
+      Column({ space: 12 }) {
+        ProunEmblem({ emblemSize: 72, onDark: false })
+        Text('尚无模型配置')
+          .fontSize(16)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(UI_INK)
+        Text('点击右上角“+ 新增”，填写 Base URL、模型名称与 API Key 即可开始。')
+          .fontSize(12)
+          .lineHeight(18)
+          .fontColor(UI_MUTED)
+          .textAlign(TextAlign.Center)
+      }
+      .width('100%')
+      .padding({ top: 22, bottom: 22, left: 16, right: 16 })
+      .backgroundColor(UI_PAPER_LIGHT)
+      .border({ width: 2, color: UI_INK })
+      .shadow({ radius: 1, color: UI_INK, offsetX: 4, offsetY: 4 })
+      .alignItems(HorizontalAlign.Center)
     }
     .width('100%')
-    .padding({ top: 28, bottom: 28, left: 16, right: 16 })
-    .backgroundColor(UI_CARD)
-    .borderRadius(12)
-    .border({ width: 1, color: UI_BORDER })
+    .padding({ right: 4, bottom: 4 })
   }
 
   @Builder
   ConfigCard(config: ModelConfig) {
-    Column({ space: 8 }) {
-      Row({ space: 8 }) {
-        Text(config.name)
-          .fontSize(15)
-          .fontWeight(FontWeight.Medium)
-          .fontColor(UI_TEXT)
-          .maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
+    Column() {
+      Column() {
+        Row() {
+          Column({ space: 4 }) {
+            Row({ space: 6 }) {
+              Column()
+                .width(8)
+                .height(8)
+                .backgroundColor(config.id === this.controller.activeConfigId ? UI_RED : UI_INK)
+                .animation(motion(MOTION_FAST))
+              Text(config.name)
+                .fontSize(16)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(UI_INK)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .layoutWeight(1)
+            }
+            .width('100%')
+            .alignItems(VerticalAlign.Center)
+
+            Text(config.model)
+              .fontSize(11)
+              .letterSpacing(0.8)
+              .fontColor(UI_MUTED)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          }
           .layoutWeight(1)
-        if (config.id === this.controller.activeConfigId) {
-          Text('当前')
-            .fontSize(11)
-            .fontColor(UI_PRIMARY)
-            .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-            .backgroundColor(UI_PRIMARY_SOFT)
-            .borderRadius(6)
+          .alignItems(HorizontalAlign.Start)
+
+          if (config.id === this.controller.activeConfigId) {
+            Text('ACTIVE')
+              .fontSize(9)
+              .fontWeight(FontWeight.Bold)
+              .letterSpacing(1.2)
+              .fontColor(UI_ON_INK)
+              .padding({ left: 6, right: 6, top: 3, bottom: 3 })
+              .backgroundColor(UI_RED)
+          }
         }
-      }
-      .width('100%')
+        .width('100%')
+        .padding({ left: 12, right: 12, top: 10, bottom: 10 })
+        .alignItems(VerticalAlign.Center)
 
-      Text(`模型：${config.model}`)
-        .fontSize(13)
-        .fontColor(UI_SUBTLE)
-        .width('100%')
-      Text(`Base URL：${config.baseUrl}`)
-        .fontSize(12)
-        .fontColor(UI_SUBTLE)
-        .width('100%')
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text(`温度 ${config.temperature} · 最大 Token ${config.maxTokens} · ${config.streamEnabled ? '流式' : '非流式'}`)
-        .fontSize(12)
-        .fontColor(UI_SUBTLE)
-        .width('100%')
+        Divider()
+          .strokeWidth(1)
+          .color(UI_INK)
 
-      Row({ space: 8 }) {
-        if (config.id !== this.controller.activeConfigId) {
-          Button('设为当前')
+        Column({ space: 6 }) {
+          Row({ space: 8 }) {
+            Text('BASE URL')
+              .fontSize(9)
+              .letterSpacing(1)
+              .fontColor(UI_MUTED)
+              .width(66)
+            Text(config.baseUrl)
+              .fontSize(11)
+              .fontColor(UI_INK_SOFT)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
+
+          Row({ space: 8 }) {
+            Text('PARAMS')
+              .fontSize(9)
+              .letterSpacing(1)
+              .fontColor(UI_MUTED)
+              .width(66)
+            Text(`T ${config.temperature} / MAX ${config.maxTokens} / ${config.streamEnabled ? 'STREAM' : 'SYNC'}`)
+              .fontSize(11)
+              .fontColor(UI_INK_SOFT)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
+        }
+        .width('100%')
+        .padding(12)
+
+        Divider()
+          .strokeWidth(1)
+          .color(UI_LINE_SOFT)
+
+        Row({ space: 8 }) {
+          if (config.id !== this.controller.activeConfigId) {
+            Button('设为当前')
+              .type(ButtonType.Normal)
+              .borderRadius(0)
+              .height(32)
+              .padding({ left: 10, right: 10 })
+              .fontSize(11)
+              .fontWeight(FontWeight.Bold)
+              .fontColor(UI_ON_INK)
+              .backgroundColor(UI_INK)
+              .border({ width: 1, color: UI_INK })
+              .onClick(() => {
+                this.activate(config.id);
+              })
+          }
+          Blank()
+          Button('编辑')
+            .type(ButtonType.Normal)
+            .borderRadius(0)
             .height(32)
-            .fontSize(12)
             .padding({ left: 10, right: 10 })
-            .backgroundColor(UI_PRIMARY)
-            .fontColor('#FFFFFF')
+            .fontSize(11)
+            .fontColor(UI_INK)
+            .backgroundColor(UI_PAPER_LIGHT)
+            .border({ width: 1, color: UI_INK })
             .onClick(() => {
-              this.activate(config.id);
+              this.startEdit(config);
+            })
+          Button('删除')
+            .type(ButtonType.Normal)
+            .borderRadius(0)
+            .height(32)
+            .padding({ left: 10, right: 10 })
+            .fontSize(11)
+            .fontColor(UI_RED)
+            .backgroundColor(UI_PAPER_LIGHT)
+            .border({ width: 1, color: UI_RED })
+            .onClick(() => {
+              this.askDelete(config);
             })
         }
-        Button('编辑')
-          .height(32)
-          .fontSize(12)
-          .padding({ left: 10, right: 10 })
-          .backgroundColor(UI_CARD)
-          .fontColor(UI_SUBTLE)
-          .border({ width: 1, color: UI_BORDER })
-          .onClick(() => {
-            this.startEdit(config);
-          })
-        Button('删除')
-          .height(32)
-          .fontSize(12)
-          .padding({ left: 10, right: 10 })
-          .backgroundColor(UI_CARD)
-          .fontColor(UI_DANGER)
-          .border({ width: 1, color: UI_ERROR_BORDER })
-          .onClick(() => {
-            this.confirmDelete(config);
-          })
+        .width('100%')
+        .padding({ left: 12, right: 12, top: 8, bottom: 10 })
+        .alignItems(VerticalAlign.Center)
       }
       .width('100%')
-      .justifyContent(FlexAlign.End)
+      .backgroundColor(UI_PAPER_LIGHT)
+      .border({ width: 2, color: UI_INK })
+      .shadow({
+        radius: 1,
+        color: config.id === this.controller.activeConfigId ? UI_RED : UI_INK,
+        offsetX: 4,
+        offsetY: 4
+      })
+      .animation(motion(MOTION_NORMAL))
     }
     .width('100%')
-    .padding(12)
-    .backgroundColor(UI_CARD)
-    .borderRadius(12)
-    .border({
-      width: 1,
-      color: config.id === this.controller.activeConfigId ? UI_PRIMARY : UI_BORDER
-    })
+    .padding({ right: 4, bottom: 4 })
   }
 
   @Builder
   FormLabel(label: string) {
     Text(label)
-      .fontSize(12)
-      .fontColor(UI_SUBTLE)
+      .fontSize(10)
+      .fontWeight(FontWeight.Bold)
+      .letterSpacing(1)
+      .fontColor(UI_MUTED)
       .width('100%')
   }
 
   @Builder
   ConfigForm() {
-    Column({ space: 10 }) {
-      Text(this.editingId.length > 0 ? '编辑配置' : '新增配置')
-        .fontSize(15)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(UI_TEXT)
-        .width('100%')
-
-      this.FormLabel('配置名称（可选）')
-      TextInput({ text: this.nameInput, placeholder: '例如：DeepSeek' })
-        .width('100%')
-        .height(42)
-        .backgroundColor(UI_BG)
-        .borderRadius(10)
-        .border({ width: 1, color: UI_BORDER })
-        .fontSize(14)
-        .fontColor(UI_TEXT)
-        .onChange((value: string) => {
-          this.nameInput = value;
-        })
-
-      this.FormLabel('Base URL')
-      TextInput({ text: this.baseUrlInput, placeholder: 'https://api.openai.com/v1' })
-        .width('100%')
-        .height(42)
-        .backgroundColor(UI_BG)
-        .borderRadius(10)
-        .border({ width: 1, color: UI_BORDER })
-        .fontSize(14)
-        .fontColor(UI_TEXT)
-        .onChange((value: string) => {
-          this.baseUrlInput = value;
-        })
-
-      this.FormLabel('模型名称')
-      TextInput({ text: this.modelInput, placeholder: '例如：gpt-4o-mini / deepseek-chat' })
-        .width('100%')
-        .height(42)
-        .backgroundColor(UI_BG)
-        .borderRadius(10)
-        .border({ width: 1, color: UI_BORDER })
-        .fontSize(14)
-        .fontColor(UI_TEXT)
-        .onChange((value: string) => {
-          this.modelInput = value;
-        })
-
-      this.FormLabel('API Key')
-      TextInput({
-        text: this.apiKeyInput,
-        placeholder: this.editingId.length > 0 ? '留空则保留已保存的密钥' : 'API Key（本地模型可留空）'
-      })
-        .type(InputType.Password)
-        .width('100%')
-        .height(42)
-        .backgroundColor(UI_BG)
-        .borderRadius(10)
-        .border({ width: 1, color: UI_BORDER })
-        .fontSize(14)
-        .fontColor(UI_TEXT)
-        .onChange((value: string) => {
-          this.apiKeyInput = value;
-        })
-
-      Row({ space: 10 }) {
-        Column({ space: 6 }) {
-          this.FormLabel('温度（0-2）')
-          TextInput({ text: this.temperatureInput, placeholder: '0.7' })
-            .width('100%')
-            .height(42)
-            .backgroundColor(UI_BG)
-            .borderRadius(10)
-            .border({ width: 1, color: UI_BORDER })
-            .fontSize(14)
-            .fontColor(UI_TEXT)
-            .onChange((value: string) => {
-              this.temperatureInput = value;
-            })
+    Column() {
+      Column() {
+        Row({ space: 8 }) {
+          Column()
+            .width(8)
+            .height(8)
+            .backgroundColor(UI_RED)
+          Text(this.editingId.length > 0 ? 'EDIT CONFIG / 编辑配置' : 'NEW CONFIG / 新增配置')
+            .fontSize(10)
+            .fontWeight(FontWeight.Bold)
+            .letterSpacing(1.5)
+            .fontColor(UI_ON_INK)
         }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
+        .width('100%')
+        .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+        .backgroundColor(UI_INK)
+        .alignItems(VerticalAlign.Center)
 
-        Column({ space: 6 }) {
-          this.FormLabel('最大输出 Token')
-          TextInput({ text: this.maxTokensInput, placeholder: '2048' })
-            .width('100%')
-            .height(42)
-            .backgroundColor(UI_BG)
-            .borderRadius(10)
-            .border({ width: 1, color: UI_BORDER })
-            .fontSize(14)
-            .fontColor(UI_TEXT)
-            .onChange((value: string) => {
-              this.maxTokensInput = value;
+        Divider()
+          .strokeWidth(1)
+          .color(UI_INK)
+
+        Column({ space: 12 }) {
+          Column({ space: 4 }) {
+            this.FormLabel('配置名称（可选）')
+            TextInput({ text: this.nameInput, placeholder: '例如：DeepSeek' })
+              .width('100%')
+              .height(42)
+              .backgroundColor(UI_PAPER)
+              .borderRadius(0)
+              .border({ width: 2, color: UI_INK })
+              .fontSize(14)
+              .fontColor(UI_INK)
+              .placeholderColor(UI_MUTED)
+              .onChange((value: string) => {
+                this.nameInput = value;
+              })
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+
+          Column({ space: 4 }) {
+            this.FormLabel('Base URL')
+            TextInput({ text: this.baseUrlInput, placeholder: 'https://api.openai.com/v1' })
+              .width('100%')
+              .height(42)
+              .backgroundColor(UI_PAPER)
+              .borderRadius(0)
+              .border({ width: 2, color: UI_INK })
+              .fontSize(14)
+              .fontColor(UI_INK)
+              .placeholderColor(UI_MUTED)
+              .onChange((value: string) => {
+                this.baseUrlInput = value;
+              })
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+
+          Column({ space: 4 }) {
+            this.FormLabel('模型名称')
+            TextInput({ text: this.modelInput, placeholder: '例如：gpt-4o-mini / deepseek-chat' })
+              .width('100%')
+              .height(42)
+              .backgroundColor(UI_PAPER)
+              .borderRadius(0)
+              .border({ width: 2, color: UI_INK })
+              .fontSize(14)
+              .fontColor(UI_INK)
+              .placeholderColor(UI_MUTED)
+              .onChange((value: string) => {
+                this.modelInput = value;
+              })
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+
+          Column({ space: 4 }) {
+            this.FormLabel('API Key')
+            TextInput({
+              text: this.apiKeyInput,
+              placeholder: this.editingId.length > 0 ? '留空则保留已保存的密钥' : 'API Key（本地模型可留空）'
             })
+              .type(InputType.Password)
+              .width('100%')
+              .height(42)
+              .backgroundColor(UI_PAPER)
+              .borderRadius(0)
+              .border({ width: 2, color: UI_INK })
+              .fontSize(14)
+              .fontColor(UI_INK)
+              .placeholderColor(UI_MUTED)
+              .onChange((value: string) => {
+                this.apiKeyInput = value;
+              })
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+
+          Row({ space: 10 }) {
+            Column({ space: 4 }) {
+              this.FormLabel('温度（0-2）')
+              TextInput({ text: this.temperatureInput, placeholder: '0.7' })
+                .width('100%')
+                .height(42)
+                .backgroundColor(UI_PAPER)
+                .borderRadius(0)
+                .border({ width: 2, color: UI_INK })
+                .fontSize(14)
+                .fontColor(UI_INK)
+                .placeholderColor(UI_MUTED)
+                .onChange((value: string) => {
+                  this.temperatureInput = value;
+                })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+
+            Column({ space: 4 }) {
+              this.FormLabel('最大输出 Token')
+              TextInput({ text: this.maxTokensInput, placeholder: '2048' })
+                .width('100%')
+                .height(42)
+                .backgroundColor(UI_PAPER)
+                .borderRadius(0)
+                .border({ width: 2, color: UI_INK })
+                .fontSize(14)
+                .fontColor(UI_INK)
+                .placeholderColor(UI_MUTED)
+                .onChange((value: string) => {
+                  this.maxTokensInput = value;
+                })
+            }
+            .layoutWeight(1)
+            .alignItems(HorizontalAlign.Start)
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Top)
+
+          Row() {
+            Column({ space: 2 }) {
+              Text('流式输出')
+                .fontSize(13)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(UI_INK)
+              Text(this.streamEnabled ? 'STREAM / ON' : 'SYNC / OFF')
+                .fontSize(9)
+                .letterSpacing(1.2)
+                .fontColor(this.streamEnabled ? UI_RED : UI_MUTED)
+                .animation(motion(MOTION_FAST))
+            }
+            .alignItems(HorizontalAlign.Start)
+            .layoutWeight(1)
+
+            Row() {
+              Column()
+                .width(12)
+                .height(12)
+                .backgroundColor(UI_RED)
+                .opacity(this.streamEnabled ? 1 : 0)
+                .scale({
+                  x: this.streamEnabled ? 1 : 0.4,
+                  y: this.streamEnabled ? 1 : 0.4
+                })
+                .animation(motion(MOTION_FAST))
+            }
+            .width(28)
+            .height(28)
+            .backgroundColor(UI_PAPER)
+            .border({ width: 2, color: UI_INK })
+            .justifyContent(FlexAlign.Center)
+            .alignItems(VerticalAlign.Center)
+          }
+          .width('100%')
+          .padding({ top: 2, bottom: 2 })
+          .alignItems(VerticalAlign.Center)
+          .scale({
+            x: this.streamPressed ? 0.98 : 1,
+            y: this.streamPressed ? 0.98 : 1
+          })
+          .animation(motion(MOTION_FAST))
+          .onTouch((event: TouchEvent) => {
+            if (event.type === TouchType.Down) {
+              this.streamPressed = true;
+            } else if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
+              this.streamPressed = false;
+            }
+          })
+          .onClick(() => {
+            this.streamPressed = false;
+            this.streamEnabled = !this.streamEnabled;
+          })
+
+          Row({ space: 8 }) {
+            Button(this.testing ? '测试中…' : '测试连接')
+              .type(ButtonType.Normal)
+              .borderRadius(0)
+              .layoutWeight(1)
+              .height(42)
+              .padding({ left: 4, right: 4 })
+              .fontSize(12)
+              .fontWeight(FontWeight.Bold)
+              .backgroundColor(UI_PAPER_LIGHT)
+              .fontColor(UI_INK)
+              .border({ width: 2, color: UI_INK })
+              .enabled(!this.testing && !this.saving)
+              .opacity(!this.testing && !this.saving ? 1 : 0.4)
+              .animation(motion(MOTION_FAST))
+              .onClick(() => {
+                this.test();
+              })
+
+            Button(this.saving ? '保存中…' : '保存')
+              .type(ButtonType.Normal)
+              .borderRadius(0)
+              .layoutWeight(1)
+              .height(42)
+              .padding({ left: 4, right: 4 })
+              .fontSize(12)
+              .fontWeight(FontWeight.Bold)
+              .backgroundColor(UI_RED)
+              .fontColor(UI_ON_INK)
+              .border({ width: 2, color: UI_INK })
+              .enabled(!this.saving && !this.testing)
+              .opacity(!this.saving && !this.testing ? 1 : 0.4)
+              .animation(motion(MOTION_FAST))
+              .onClick(() => {
+                this.save();
+              })
+
+            Button('取消')
+              .type(ButtonType.Normal)
+              .borderRadius(0)
+              .layoutWeight(1)
+              .height(42)
+              .padding({ left: 4, right: 4 })
+              .fontSize(12)
+              .fontColor(UI_INK)
+              .backgroundColor(UI_PAPER_LIGHT)
+              .border({ width: 2, color: UI_INK })
+              .enabled(!this.saving)
+              .opacity(!this.saving ? 1 : 0.4)
+              .animation(motion(MOTION_FAST))
+              .onClick(() => {
+                this.closeForm();
+              })
+          }
+          .width('100%')
+          .alignItems(VerticalAlign.Center)
         }
-        .layoutWeight(1)
-        .alignItems(HorizontalAlign.Start)
+        .width('100%')
+        .padding(12)
       }
       .width('100%')
-
-      Row() {
-        Text('流式输出')
-          .fontSize(14)
-          .fontColor(UI_TEXT)
-        Blank()
-        Toggle({ type: ToggleType.Switch, isOn: this.streamEnabled })
-          .onChange((isOn: boolean) => {
-            this.streamEnabled = isOn;
-          })
-      }
-      .width('100%')
-
-      Row({ space: 10 }) {
-        Button(this.testing ? '测试中…' : '测试连接')
-          .layoutWeight(1)
-          .height(38)
-          .fontSize(13)
-          .backgroundColor(UI_CARD)
-          .fontColor(UI_PRIMARY)
-          .border({ width: 1, color: UI_PRIMARY })
-          .enabled(!this.testing && !this.saving)
-          .onClick(() => {
-            this.test();
-          })
-        Button(this.saving ? '保存中…' : '保存')
-          .layoutWeight(1)
-          .height(38)
-          .fontSize(13)
-          .backgroundColor(UI_PRIMARY)
-          .fontColor('#FFFFFF')
-          .enabled(!this.saving && !this.testing)
-          .onClick(() => {
-            this.save();
-          })
-        Button('取消')
-          .layoutWeight(1)
-          .height(38)
-          .fontSize(13)
-          .backgroundColor(UI_CARD)
-          .fontColor(UI_SUBTLE)
-          .border({ width: 1, color: UI_BORDER })
-          .enabled(!this.saving)
-          .onClick(() => {
-            this.closeForm();
-          })
-      }
-      .width('100%')
+      .backgroundColor(UI_PAPER_LIGHT)
+      .border({ width: 2, color: UI_INK })
+      .shadow({ radius: 1, color: UI_RED, offsetX: 5, offsetY: 5 })
     }
     .width('100%')
-    .padding(12)
-    .backgroundColor(UI_CARD)
-    .borderRadius(12)
-    .border({ width: 1, color: UI_PRIMARY })
+    .padding({ right: 5, bottom: 5 })
+    .transition(popTransition())
+  }
+
+  @Builder
+  DeleteOverlay() {
+    Column() {
+      Column() {
+        Row({ space: 8 }) {
+          Column()
+            .width(8)
+            .height(8)
+            .backgroundColor(UI_RED)
+          Text('CONFIRM / 删除模型配置')
+            .fontSize(10)
+            .fontWeight(FontWeight.Bold)
+            .letterSpacing(1.5)
+            .fontColor(UI_ON_INK)
+        }
+        .width('100%')
+        .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+        .backgroundColor(UI_INK)
+        .alignItems(VerticalAlign.Center)
+
+        Column({ space: 12 }) {
+          Text(`确定删除“${this.pendingDeleteTitle}”及其密钥吗？`)
+            .fontSize(14)
+            .lineHeight(21)
+            .fontColor(UI_INK)
+            .width('100%')
+
+          Row({ space: 10 }) {
+            Button('取消')
+              .type(ButtonType.Normal)
+              .borderRadius(0)
+              .layoutWeight(1)
+              .height(42)
+              .fontSize(13)
+              .fontWeight(FontWeight.Medium)
+              .backgroundColor(UI_PAPER_LIGHT)
+              .fontColor(UI_INK)
+              .border({ width: 2, color: UI_INK })
+              .onClick(() => {
+                this.cancelDelete();
+              })
+            Button('删除')
+              .type(ButtonType.Normal)
+              .borderRadius(0)
+              .layoutWeight(1)
+              .height(42)
+              .fontSize(13)
+              .fontWeight(FontWeight.Bold)
+              .backgroundColor(UI_RED)
+              .fontColor(UI_ON_INK)
+              .border({ width: 2, color: UI_INK })
+              .onClick(() => {
+                this.confirmDelete();
+              })
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .padding(14)
+      }
+      .width('86%')
+      .backgroundColor(UI_PAPER_LIGHT)
+      .border({ width: 2, color: UI_INK })
+      .shadow({ radius: 1, color: UI_RED, offsetX: 5, offsetY: 5 })
+      .transition(popTransition())
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor('#B8171717')
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+    .transition(fadeTransition())
+    .onClick(() => {
+    })
   }
 }
