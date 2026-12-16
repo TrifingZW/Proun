@@ -29,7 +29,7 @@ export interface TelephonyGateway {
   openCall(number: string): Promise<string>;
 
   /**
-   * 打开系统短信编辑界面并预填内容。
+   * 打开系统短信编辑界面并携带短信内容。
    * @param number 收件人号码。
    * @param message 短信内容。
    * @returns 面向模型的结果描述。
