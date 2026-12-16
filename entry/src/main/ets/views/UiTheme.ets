@@ -1,0 +1,11 @@
+export const UI_BG: string = '#F5F6F8';
+export const UI_CARD: string = '#FFFFFF';
+export const UI_PRIMARY: string = '#2F6BFF';
+export const UI_PRIMARY_SOFT: string = '#EEF3FF';
+export const UI_TEXT: string = '#1F2937';
+export const UI_SUBTLE: string = '#6B7280';
+export const UI_BORDER: string = '#E5E7EB';
+export const UI_ERROR: string = '#B91C1C';
+export const UI_ERROR_BG: string = '#FEF2F2';
+export const UI_ERROR_BORDER: string = '#FCA5A5';
+export const UI_DANGER: string = '#DC2626';
