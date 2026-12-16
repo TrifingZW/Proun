@@ -1,11 +1,18 @@
-export const UI_BG: string = '#F5F6F8';
-export const UI_CARD: string = '#FFFFFF';
-export const UI_PRIMARY: string = '#2F6BFF';
-export const UI_PRIMARY_SOFT: string = '#EEF3FF';
-export const UI_TEXT: string = '#1F2937';
-export const UI_SUBTLE: string = '#6B7280';
-export const UI_BORDER: string = '#E5E7EB';
-export const UI_ERROR: string = '#B91C1C';
-export const UI_ERROR_BG: string = '#FEF2F2';
-export const UI_ERROR_BORDER: string = '#FCA5A5';
-export const UI_DANGER: string = '#DC2626';
+export const UI_PAPER: string = '#E9E2D2';
+export const UI_PAPER_LIGHT: string = '#F7F2E6';
+export const UI_INK: string = '#171717';
+export const UI_INK_SOFT: string = '#3D3A34';
+export const UI_MUTED: string = '#716C60';
+export const UI_RED: string = '#D42A1E';
+export const UI_RED_DARK: string = '#A31D13';
+export const UI_LINE_SOFT: string = '#BDB4A0';
+export const UI_ON_INK: string = '#F7F2E6';
+
+/**
+ * 将序号格式化为两位数字。
+ * @param index 从 1 开始的序号。
+ * @returns 两位序号文本。
+ */
+export function formatIndex(index: number): string {
+  return index < 10 ? `0${index}` : `${index}`;
+}
