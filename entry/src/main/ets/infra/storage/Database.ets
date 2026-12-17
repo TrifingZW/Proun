@@ -121,6 +121,14 @@ export class Database {
     await store.executeSql(
       'CREATE INDEX IF NOT EXISTS idx_task_runs_task_time ON task_runs(task_id, started_at)'
     );
+    await store.executeSql(
+      'CREATE TABLE IF NOT EXISTS notes (' +
+        'id TEXT PRIMARY KEY, ' +
+        'title TEXT NOT NULL, ' +
+        'content TEXT NOT NULL, ' +
+        'created_at INTEGER NOT NULL, ' +
+        'updated_at INTEGER NOT NULL)'
+    );
     return new Database(store);
   }
 
