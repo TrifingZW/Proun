@@ -19,6 +19,7 @@ import deviceToolsTest from './DeviceTools.test';
 import noteToolsTest from './NoteTools.test';
 import webToolsTest from './WebTools.test';
 import taskControlToolsTest from './TaskControlTools.test';
+import toolSuiteTest from './ToolSuite.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -42,4 +43,5 @@ export default function testsuite() {
   noteToolsTest();
   webToolsTest();
   taskControlToolsTest();
+  toolSuiteTest();
 }

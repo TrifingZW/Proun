@@ -23,7 +23,7 @@ export class WebSearchTool implements AgentTool {
   readonly description: string = '使用用户已配置的搜索服务（Tavily/Brave）搜索网页或新闻，返回标题、链接与摘要。';
   readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('web', 'web', true, false,
-    ['搜索', '查一下', '搜一下', '网上', '新闻', '最新消息', 'search', 'web', '冲浪']);
+    ['搜索', '查一下', '搜一下', '网上', '新闻', '最新消息', '热点', '热搜', 'search', 'web', '冲浪']);
   readonly parameters: Record<string, Object>;
 
   constructor() {
@@ -91,7 +91,8 @@ export class WebFetchTool implements AgentTool {
   readonly description: string = '抓取一个 http/https 网页并提取纯文本内容（不支持 JS 渲染页面），文本最多返回 4000 字符。';
   readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('web', 'web', true, false,
-    ['网页内容', '读取网页', '打开网页内容', '抓取网页', '网站内容', 'fetch page']);
+    ['网页内容', '读取网页', '打开网页内容', '抓取网页', '网站内容', '拉取', '抓取', '热点', '热门', '网页',
+      '页面', '链接', 'fetch page']);
   readonly parameters: Record<string, Object>;
 
   constructor() {
