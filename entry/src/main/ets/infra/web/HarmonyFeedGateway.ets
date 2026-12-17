@@ -33,15 +33,16 @@ export class HarmonyFeedGateway implements FeedGateway {
   /**
    * 抓取网页并提取纯文本。
    * @param url 页面地址。
+   * @param maxChars 返回文本最大字符数。
    * @returns 纯文本。
    */
-  async fetchPageText(url: string): Promise<string> {
+  async fetchPageText(url: string, maxChars: number = PAGE_TEXT_MAX_CHARS): Promise<string> {
     if (!isHttpUrl(url)) {
       throw new Error('网页地址不合法');
     }
     const headers: Record<string, string> = {};
     headers['Accept'] = 'text/html, text/plain;q=0.9, */*;q=0.5';
     const response = await this.fetcher.request(new HttpRequestSpec(url, 'GET', headers));
-    return htmlToText(response.body, PAGE_TEXT_MAX_CHARS);
+    return htmlToText(response.body, maxChars);
   }
 }

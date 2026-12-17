@@ -17,7 +17,7 @@ export interface FeedGateway {
    * @param url 页面地址。
    * @returns 纯文本。
    */
-  fetchPageText(url: string): Promise<string>;
+  fetchPageText(url: string, maxChars?: number): Promise<string>;
 }
 
 /**
