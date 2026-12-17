@@ -412,8 +412,8 @@ export class AgentController {
       this.bumpSession(sessionId, userMessage.createdAt);
       this.enqueuePersist(() => services.sessions.appendMessage(userMessage));
 
-      // 3) 启动一次运行并订阅事件
-      const tools = services.tools.definitions();
+      // 3) 按当前对话上下文动态选择工具并启动运行
+      const tools = services.catalog.definitionsFor(this.buildToolSelectionQuery(content), 16);
       const systemPrompt = buildSystemPrompt(tools, new Date());
       const request = new AgentRunRequest(
         sessionId,
@@ -436,6 +436,34 @@ export class AgentController {
       this.resetRunState();
       await this.persistChain;
     }
+  }
+
+  /**
+   * 组合最近对话内容作为工具选择查询，便于追问场景命中前文相关工具。
+   * @param content 当前用户消息。
+   * @returns 查询文本。
+   */
+  private buildToolSelectionQuery(content: string): string {
+    const parts: string[] = [];
+    const start = this.messages.length > 6 ? this.messages.length - 6 : 0;
+    for (let i = start; i < this.messages.length; i++) {
+      const message = this.messages[i];
+      const text = message.content.trim();
+      if (text.length > 0) {
+        parts.push(text.length > 200 ? text.substring(0, 200) : text);
+      }
+      if (message.toolName.length > 0) {
+        parts.push(message.toolName);
+      }
+      for (let j = 0; j < message.toolCalls.length; j++) {
+        if (message.toolCalls[j].name.length > 0) {
+          parts.push(message.toolCalls[j].name);
+        }
+      }
+    }
+    parts.push(content);
+    const combined = parts.join('\n');
+    return combined.length > 1200 ? combined.substring(combined.length - 1200) : combined;
   }
 
   /**

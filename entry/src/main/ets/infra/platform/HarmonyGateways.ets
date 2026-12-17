@@ -4,6 +4,10 @@ import { errorMessage } from '../../common/CancelToken';
 import { formatDateTime, pad2 } from '../../common/TimeFormat';
 import { TaskGateway } from '../../domain/tasks/TaskGateway';
 import { ReminderGateway, TelephonyGateway, ToolRunContext } from '../../domain/tools/AgentTool';
+import { DeviceGateway } from '../../domain/tools/DeviceGateway';
+import { NoteGateway } from '../../domain/tools/NoteGateway';
+import { PermissionGateway } from '../../domain/tools/PermissionGateway';
+import { FeedGateway, SearchGateway } from '../../domain/watch/WatchPorts';
 import { call } from '@kit.TelephonyKit';
 
 const REMINDER_RING_DURATION_SECONDS: number = 30;
@@ -150,11 +154,22 @@ export class DefaultToolRunContext implements ToolRunContext {
   readonly reminders: ReminderGateway;
   readonly telephony: TelephonyGateway;
   readonly tasks: TaskGateway;
+  readonly permissions?: PermissionGateway;
+  readonly notes?: NoteGateway;
+  readonly device?: DeviceGateway;
+  readonly search?: SearchGateway;
+  readonly feeds?: FeedGateway;
 
-  constructor(context: common.Context, taskGateway: TaskGateway) {
+  constructor(context: common.Context, taskGateway: TaskGateway, device?: DeviceGateway,
+    notes?: NoteGateway, search?: SearchGateway, feeds?: FeedGateway, permissions?: PermissionGateway) {
     this.reminders = new HarmonyReminderGateway();
     this.telephony = new HarmonyTelephonyGateway(context);
     this.tasks = taskGateway;
+    this.device = device;
+    this.notes = notes;
+    this.search = search;
+    this.feeds = feeds;
+    this.permissions = permissions;
   }
 
   /**
