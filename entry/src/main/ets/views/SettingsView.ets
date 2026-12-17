@@ -1,5 +1,6 @@
 import { errorMessage } from '../common/CancelToken';
 import { ModelConfig } from '../domain/models/ModelConfig';
+import { SEARCH_PROVIDER_BRAVE, SEARCH_PROVIDER_TAVILY } from '../infra/web/SearchConfigStore';
 import { AgentController } from '../service/AgentController';
 import { fadeTransition, MOTION_FAST, MOTION_NORMAL, MotionReveal, motion, popTransition } from './Motion';
 import { ProunEmblem } from './ProunEmblem';
@@ -26,6 +27,65 @@ export struct SettingsView {
   @Local pendingDeleteTitle: string = '';
   @Local shown: boolean = false;
   @Local streamPressed: boolean = false;
+  @Local searchProvider: string = '';
+  @Local searchApiKeyInput: string = '';
+  @Local searchSaving: boolean = false;
+  @Local searchTesting: boolean = false;
+
+  aboutToAppear(): void {
+    this.loadSearchSettings();
+  }
+
+  /**
+   * 读取已保存的搜索服务提供者。
+   */
+  private async loadSearchSettings(): Promise<void> {
+    try {
+      this.searchProvider = await this.controller.getSearchProvider();
+    } catch (err) {
+    }
+  }
+
+  /**
+   * 保存搜索服务配置。
+   */
+  private async saveSearchSettings(): Promise<void> {
+    if (this.searchSaving) {
+      return;
+    }
+    this.searchSaving = true;
+    try {
+      await this.controller.saveSearchConfig(this.searchProvider, this.searchApiKeyInput);
+      this.searchApiKeyInput = '';
+      this.toast('搜索源配置已保存');
+    } catch (err) {
+      this.toast(errorMessage(err as Object));
+    } finally {
+      this.searchSaving = false;
+    }
+  }
+
+  /**
+   * 测试搜索服务连通性。
+   */
+  private async testSearchSettings(): Promise<void> {
+    if (this.searchTesting) {
+      return;
+    }
+    if (this.searchProvider.length === 0) {
+      this.toast('请先选择搜索服务');
+      return;
+    }
+    this.searchTesting = true;
+    try {
+      const reply = await this.controller.testSearchConfig(this.searchProvider, this.searchApiKeyInput);
+      this.toast(reply);
+    } catch (err) {
+      this.toast(`搜索测试失败：${errorMessage(err as Object)}`);
+    } finally {
+      this.searchTesting = false;
+    }
+  }
 
   /**
    * 显示短提示。
@@ -206,7 +266,7 @@ export struct SettingsView {
       Scroll() {
         Column({ space: 14 }) {
           Row({ space: 12 }) {
-            Text('03')
+            Text('04')
               .fontSize(42)
               .fontWeight(FontWeight.Bold)
               .fontColor(UI_RED)
@@ -261,6 +321,8 @@ export struct SettingsView {
           if (this.formVisible) {
             this.ConfigForm()
           }
+
+          this.SearchCard()
 
           Row({ space: 8 }) {
             Column()
@@ -473,6 +535,125 @@ export struct SettingsView {
         offsetY: 4
       })
       .animation(motion(MOTION_NORMAL))
+    }
+    .width('100%')
+    .padding({ right: 4, bottom: 4 })
+  }
+
+  @Builder
+  ProviderButton(value: string, label: string) {
+    Button(label)
+      .type(ButtonType.Normal)
+      .borderRadius(0)
+      .layoutWeight(1)
+      .height(34)
+      .padding({ left: 2, right: 2 })
+      .fontSize(11)
+      .fontWeight(FontWeight.Bold)
+      .backgroundColor(this.searchProvider === value ? UI_INK : UI_PAPER_LIGHT)
+      .fontColor(this.searchProvider === value ? UI_ON_INK : UI_INK)
+      .border({ width: 1, color: UI_INK })
+      .onClick(() => {
+        this.searchProvider = value;
+      })
+  }
+
+  @Builder
+  SearchCard() {
+    Column() {
+      Column({ space: 10 }) {
+        Row({ space: 8 }) {
+          Column()
+            .width(8)
+            .height(8)
+            .backgroundColor(UI_RED)
+          Text('SEARCH / 关注搜索源')
+            .fontSize(10)
+            .fontWeight(FontWeight.Bold)
+            .letterSpacing(1.3)
+            .fontColor(UI_INK)
+        }
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+
+        Text('用于“每天关注某领域”任务按主题搜索；未配置时可只使用 Feed 地址。')
+          .fontSize(11)
+          .lineHeight(16)
+          .fontColor(UI_MUTED)
+          .width('100%')
+
+        Row({ space: 6 }) {
+          this.ProviderButton('', '不使用')
+          this.ProviderButton(SEARCH_PROVIDER_TAVILY, 'Tavily')
+          this.ProviderButton(SEARCH_PROVIDER_BRAVE, 'Brave')
+        }
+        .width('100%')
+
+        Column({ space: 4 }) {
+          this.FormLabel('搜索 API Key')
+          TextInput({
+            text: this.searchApiKeyInput,
+            placeholder: this.searchProvider.length > 0 ? '留空则保留已保存的密钥' : '选择搜索服务后填写 API Key'
+          })
+            .type(InputType.Password)
+            .width('100%')
+            .height(42)
+            .backgroundColor(UI_PAPER)
+            .borderRadius(0)
+            .border({ width: 2, color: UI_INK })
+            .fontSize(14)
+            .fontColor(UI_INK)
+            .placeholderColor(UI_MUTED)
+            .onChange((value: string) => {
+              this.searchApiKeyInput = value;
+            })
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+
+        Row({ space: 8 }) {
+          Button(this.searchTesting ? '测试中…' : '测试连接')
+            .type(ButtonType.Normal)
+            .borderRadius(0)
+            .layoutWeight(1)
+            .height(40)
+            .padding({ left: 4, right: 4 })
+            .fontSize(12)
+            .fontWeight(FontWeight.Bold)
+            .backgroundColor(UI_PAPER_LIGHT)
+            .fontColor(UI_INK)
+            .border({ width: 2, color: UI_INK })
+            .enabled(!this.searchTesting && !this.searchSaving && this.searchProvider.length > 0)
+            .opacity(!this.searchTesting && !this.searchSaving && this.searchProvider.length > 0 ? 1 : 0.4)
+            .animation(motion(MOTION_FAST))
+            .onClick(() => {
+              this.testSearchSettings();
+            })
+          Button(this.searchSaving ? '保存中…' : '保存')
+            .type(ButtonType.Normal)
+            .borderRadius(0)
+            .layoutWeight(1)
+            .height(40)
+            .padding({ left: 4, right: 4 })
+            .fontSize(12)
+            .fontWeight(FontWeight.Bold)
+            .backgroundColor(UI_RED)
+            .fontColor(UI_ON_INK)
+            .border({ width: 2, color: UI_INK })
+            .enabled(!this.searchSaving && !this.searchTesting)
+            .opacity(!this.searchSaving && !this.searchTesting ? 1 : 0.4)
+            .animation(motion(MOTION_FAST))
+            .onClick(() => {
+              this.saveSearchSettings();
+            })
+        }
+        .width('100%')
+      }
+      .width('100%')
+      .padding(12)
+      .backgroundColor(UI_PAPER_LIGHT)
+      .border({ width: 2, color: UI_INK })
+      .shadow({ radius: 1, color: UI_INK, offsetX: 4, offsetY: 4 })
     }
     .width('100%')
     .padding({ right: 4, bottom: 4 })

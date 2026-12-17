@@ -127,7 +127,7 @@ export struct SessionsView {
     Stack({ alignContent: Alignment.Center }) {
       Column() {
         Row({ space: 12 }) {
-          Text('02')
+          Text('03')
             .fontSize(42)
             .fontWeight(FontWeight.Bold)
             .fontColor(UI_RED)

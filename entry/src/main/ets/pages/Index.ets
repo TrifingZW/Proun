@@ -1,25 +1,43 @@
 import { common } from '@kit.AbilityKit';
+import { LAUNCH_TASK_EVENT, LaunchIntent } from '../common/LaunchIntent';
 import { AgentController } from '../service/AgentController';
+import { TaskController } from '../service/TaskController';
 import { ChatView } from '../views/ChatView';
 import { SessionsView } from '../views/SessionsView';
 import { SettingsView } from '../views/SettingsView';
+import { TasksView } from '../views/TasksView';
 import { ProunEmblem } from '../views/ProunEmblem';
 import { MOTION_FAST, MOTION_NORMAL, MOTION_SLOW, MotionReveal, motion, RunningMark, tabTransition } from '../views/Motion';
 import { UI_INK, UI_INK_SOFT, UI_LINE_SOFT, UI_MUTED, UI_ON_INK, UI_PAPER, UI_PAPER_LIGHT, UI_RED } from '../views/UiTheme';
 
 /**
- * 应用根页面：构成主义刊头 + 三视图切换（对话 / 会话 / 设置）+ 几何导航栏。
+ * 应用根页面：构成主义刊头 + 四视图切换（对话 / 委托 / 会话 / 设置）+ 几何导航栏。
  */
 @Entry
 @ComponentV2
 struct Index {
   @Local controller: AgentController = new AgentController();
+  @Local taskController: TaskController = new TaskController();
   @Local activeTab: number = 0;
   @Local pageShown: boolean = false;
   @Local pressedTab: number = -1;
+  private launchCallback: () => void = () => {
+    this.handleLaunchEvent();
+  };
 
   aboutToAppear(): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    context.eventHub.on(LAUNCH_TASK_EVENT, this.launchCallback);
     this.initController();
+  }
+
+  aboutToDisappear(): void {
+    const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+    context.eventHub.off(LAUNCH_TASK_EVENT, this.launchCallback);
+  }
+
+  onPageShow(): void {
+    this.handlePageShow();
   }
 
   /**
@@ -38,9 +56,45 @@ struct Index {
   /**
    * 获取宿主上下文并初始化控制器。
    */
-  private initController(): void {
+  private async initController(): Promise<void> {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-    this.controller.init(context);
+    await this.controller.init(context);
+    if (!this.controller.ready) {
+      return;
+    }
+    const services = this.controller.getServices();
+    if (services !== null && !this.taskController.initialized) {
+      await this.taskController.init(services, context);
+    }
+    this.handleLaunchEvent();
+  }
+
+  /**
+   * 页面重新显示时补跑到期任务并处理启动参数。
+   */
+  private async handlePageShow(): Promise<void> {
+    if (!this.controller.ready || !this.taskController.initialized) {
+      return;
+    }
+    await this.taskController.handleForeground();
+    this.handleLaunchEvent();
+  }
+
+  /**
+   * 响应系统提醒/通知携带的任务 ID，切换到委托页并打开详情。
+   */
+  private handleLaunchEvent(): void {
+    if (!this.controller.ready || !this.taskController.initialized) {
+      return;
+    }
+    const taskId = LaunchIntent.consumeTaskId();
+    if (taskId.length === 0) {
+      return;
+    }
+    this.getUIContext().animateTo(motion(MOTION_NORMAL), () => {
+      this.activeTab = 1;
+    });
+    this.taskController.openTask(taskId);
   }
 
   build() {
@@ -61,6 +115,13 @@ struct Index {
             .height('100%')
             .transition(tabTransition())
           } else if (this.activeTab === 1) {
+            Column() {
+              TasksView({ controller: this.taskController })
+            }
+            .width('100%')
+            .height('100%')
+            .transition(tabTransition())
+          } else if (this.activeTab === 2) {
             Column() {
               SessionsView({ controller: this.controller })
             }
@@ -186,9 +247,12 @@ struct Index {
       return '01 / 对话';
     }
     if (this.activeTab === 1) {
-      return '02 / 会话';
+      return '02 / 委托';
     }
-    return '03 / 设置';
+    if (this.activeTab === 2) {
+      return '03 / 会话';
+    }
+    return '04 / 设置';
   }
 
   @Builder
@@ -338,13 +402,19 @@ struct Index {
           .strokeWidth(1)
           .color(UI_LINE_SOFT)
           .height(40)
-        this.TabButton(1, '02', '会话')
+        this.TabButton(1, '02', '委托')
         Divider()
           .vertical(true)
           .strokeWidth(1)
           .color(UI_LINE_SOFT)
           .height(40)
-        this.TabButton(2, '03', '设置')
+        this.TabButton(2, '03', '会话')
+        Divider()
+          .vertical(true)
+          .strokeWidth(1)
+          .color(UI_LINE_SOFT)
+          .height(40)
+        this.TabButton(3, '04', '设置')
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
