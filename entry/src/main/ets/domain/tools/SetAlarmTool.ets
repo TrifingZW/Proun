@@ -2,6 +2,7 @@ import { errorMessage } from '../../common/CancelToken';
 import { readField, readString } from '../../common/JsonUtil';
 import { ToolResult } from '../models/ToolDefinition';
 import { AgentTool, ToolRunContext } from './AgentTool';
+import { ToolMeta } from './ToolMeta';
 import { enumPropSchema, objectSchema, propSchema, rangePropSchema } from './ToolSchema';
 
 /**
@@ -11,6 +12,8 @@ export class SetAlarmTool implements AgentTool {
   readonly name: string = 'set_alarm';
   readonly description: string = '在手机上设置闹钟提醒。支持一次性提醒或每天重复提醒；时间使用设备本地时间。';
   readonly requiresConfirmation: boolean = true;
+  readonly meta: ToolMeta = new ToolMeta('time', 'core', false, false,
+    ['闹钟', '提醒', '叫醒', '起床', '定时', 'alarm']);
   readonly parameters: Record<string, Object>;
 
   constructor() {

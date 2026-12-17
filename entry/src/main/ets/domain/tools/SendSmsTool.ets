@@ -3,6 +3,7 @@ import { readString } from '../../common/JsonUtil';
 import { ToolResult } from '../models/ToolDefinition';
 import { AgentTool, ToolRunContext } from './AgentTool';
 import { isValidPhoneNumber, normalizePhoneNumber } from './CallPhoneTool';
+import { ToolMeta } from './ToolMeta';
 import { objectSchema, propSchema } from './ToolSchema';
 
 /**
@@ -12,6 +13,8 @@ export class SendSmsTool implements AgentTool {
   readonly name: string = 'send_sms';
   readonly description: string = '发送短信。会打开系统短信编辑界面并携带收件人与内容；应用无法静默发送，必须由用户在系统界面中点击发送。';
   readonly requiresConfirmation: boolean = true;
+  readonly meta: ToolMeta = new ToolMeta('telephony', 'core', false, true,
+    ['短信', '发消息', '发送短信', 'sms', 'text']);
   readonly parameters: Record<string, Object>;
 
   constructor() {

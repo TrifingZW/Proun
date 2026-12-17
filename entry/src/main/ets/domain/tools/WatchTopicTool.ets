@@ -6,6 +6,7 @@ import { TaskRepeat, TaskRule } from '../tasks/Task';
 import { computeInitialDue, validateTaskRule } from '../tasks/TaskSchedule';
 import { WatchSpec } from '../watch/WatchModels';
 import { AgentTool, ToolRunContext } from './AgentTool';
+import { ToolMeta } from './ToolMeta';
 import { objectSchema, propSchema, rangePropSchema } from './ToolSchema';
 
 const MAX_FEEDS: number = 5;
@@ -21,6 +22,8 @@ export class WatchTopicTool implements AgentTool {
     '结果，去重后总结新增内容并保存每日摘要。当用户希望“每天关注某领域/新闻并总结给我”时调用；' +
     '只做一次性行动时不要调用。';
   readonly requiresConfirmation: boolean = true;
+  readonly meta: ToolMeta = new ToolMeta('watch', 'core', false, false,
+    ['每天', '关注', '新闻', '资讯', '订阅', '总结', 'rss', 'feed', 'watch']);
   readonly parameters: Record<string, Object>;
 
   constructor() {
