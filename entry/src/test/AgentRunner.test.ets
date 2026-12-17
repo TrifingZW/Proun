@@ -5,6 +5,9 @@ import { AgentEvent, AgentEventType, AgentEventListener } from '../main/ets/doma
 import { ChatMessage, MessageRole, MessageStatus, ToolCall } from '../main/ets/domain/models/ChatMessage';
 import { ModelConfig } from '../main/ets/domain/models/ModelConfig';
 import { ToolResult } from '../main/ets/domain/models/ToolDefinition';
+import { TaskGateway } from '../main/ets/domain/tasks/TaskGateway';
+import { TaskRule } from '../main/ets/domain/tasks/Task';
+import { WatchSpec } from '../main/ets/domain/watch/WatchModels';
 import { AgentTool, ReminderGateway, TelephonyGateway, ToolRegistry, ToolRunContext } from '../main/ets/domain/tools/AgentTool';
 import { objectSchema } from '../main/ets/domain/tools/ToolSchema';
 import { LlmClient, LlmRequest, LlmResponse, LlmStreamListener } from '../main/ets/infra/llm/LlmClient';
@@ -66,9 +69,25 @@ class FakeTelephonyGateway implements TelephonyGateway {
   }
 }
 
+class FakeTaskGateway implements TaskGateway {
+  created: number = 0;
+  lastGoal: string = '';
+
+  async createTask(goal: string, rule: TaskRule): Promise<string> {
+    this.created++;
+    this.lastGoal = goal;
+    return 'task-created';
+  }
+
+  async createWatchTask(topic: string, spec: WatchSpec, rule: TaskRule): Promise<string> {
+    return 'watch-created';
+  }
+}
+
 class FakeToolContext implements ToolRunContext {
   readonly reminders: ReminderGateway = new FakeReminderGateway();
   readonly telephony: TelephonyGateway = new FakeTelephonyGateway();
+  readonly tasks: TaskGateway = new FakeTaskGateway();
 
   now(): number {
     return 1000;
@@ -415,6 +434,114 @@ export default function agentRunnerTest() {
       );
       await runner.run(request);
       expect(llm.requests.length).assertEqual(1);
+    });
+
+    it('pausesWithoutExecutingWhenPauseOnConfirmation', 0, async () => {
+      const llm = new ScriptedLlm();
+      const tool = new FakeTool('echo', true, ToolResult.success('ok'));
+      const registry = new ToolRegistry();
+      registry.register(tool);
+      llm.responses.push(toolResponse([new ToolCall('call_1', 'echo', '{}')]));
+      const collector = new EventCollector();
+      const runner = new AgentRunner(llm, registry);
+      const request = new AgentRunRequest(
+        'session_1',
+        new ModelConfig('', 'test', 'https://example.com/v1', 'm'),
+        'sk-test',
+        userHistory('执行'),
+        registry.definitions(),
+        'system',
+        new FakeToolContext(),
+        new StaticConfirmHandler(true),
+        collector,
+        new CancelToken(),
+        true
+      );
+      await runner.run(request);
+
+      expect(tool.calls).assertEqual(0);
+      expect(llm.requests.length).assertEqual(1);
+      expect(collector.count(AgentEventType.RUN_PAUSED)).assertEqual(1);
+      expect(collector.count(AgentEventType.TOOL_CONFIRMATION_REQUESTED)).assertEqual(0);
+      expect(collector.count(AgentEventType.TOOL_COMPLETED)).assertEqual(0);
+      expect(collector.count(AgentEventType.RUN_COMPLETED)).assertEqual(0);
+    });
+
+    it('resumesPendingToolCallsBeforeCallingModel', 0, async () => {
+      const llm = new ScriptedLlm();
+      const tool = new FakeTool('echo', true, ToolResult.success('resumed-ok'));
+      const registry = new ToolRegistry();
+      registry.register(tool);
+      llm.responses.push(textResponse('完成'));
+      const collector = new EventCollector();
+      const runner = new AgentRunner(llm, registry);
+      const history: ChatMessage[] = userHistory('执行');
+      const assistant = new ChatMessage(MessageRole.ASSISTANT, '');
+      assistant.sessionId = 'session_1';
+      assistant.toolCalls = [new ToolCall('call_1', 'echo', '{}')];
+      history.push(assistant);
+      const confirm = new StaticConfirmHandler(true);
+      const request = new AgentRunRequest(
+        'session_1',
+        new ModelConfig('', 'test', 'https://example.com/v1', 'm'),
+        'sk-test',
+        history,
+        registry.definitions(),
+        'system',
+        new FakeToolContext(),
+        confirm,
+        collector,
+        new CancelToken(),
+        false
+      );
+      await runner.run(request);
+
+      expect(tool.calls).assertEqual(1);
+      expect(confirm.calls).assertEqual(1);
+      expect(llm.requests.length).assertEqual(1);
+      const messages = llm.requests[0].messages;
+      expect(messages.length).assertEqual(3);
+      expect(messages[2].role).assertEqual(MessageRole.TOOL);
+      expect(messages[2].toolCallId).assertEqual('call_1');
+      expect(messages[2].content).assertEqual('resumed-ok');
+      expect(collector.count(AgentEventType.TOOL_COMPLETED)).assertEqual(1);
+      const done = collector.find(AgentEventType.RUN_COMPLETED);
+      expect(done !== null ? done.finalAnswer : '').assertEqual('完成');
+    });
+
+    it('recordsDeniedPendingToolCallAndContinues', 0, async () => {
+      const llm = new ScriptedLlm();
+      const tool = new FakeTool('echo', true, ToolResult.success('ok'));
+      const registry = new ToolRegistry();
+      registry.register(tool);
+      llm.responses.push(textResponse('已取消操作'));
+      const collector = new EventCollector();
+      const runner = new AgentRunner(llm, registry);
+      const history: ChatMessage[] = userHistory('执行');
+      const assistant = new ChatMessage(MessageRole.ASSISTANT, '');
+      assistant.sessionId = 'session_1';
+      assistant.toolCalls = [new ToolCall('call_1', 'echo', '{}')];
+      history.push(assistant);
+      const request = new AgentRunRequest(
+        'session_1',
+        new ModelConfig('', 'test', 'https://example.com/v1', 'm'),
+        'sk-test',
+        history,
+        registry.definitions(),
+        'system',
+        new FakeToolContext(),
+        new StaticConfirmHandler(false),
+        collector,
+        new CancelToken(),
+        false
+      );
+      await runner.run(request);
+
+      expect(tool.calls).assertEqual(0);
+      const messages = llm.requests[0].messages;
+      expect(messages[2].role).assertEqual(MessageRole.TOOL);
+      expect(messages[2].content.indexOf('拒绝') >= 0).assertTrue();
+      expect(collector.count(AgentEventType.RUN_COMPLETED)).assertEqual(1);
     });
 
     it('fillsCancelledToolResultsWhenCancelledDuringConfirmation', 0, async () => {
