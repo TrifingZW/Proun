@@ -1,5 +1,10 @@
+<!-- PROJECT LOGO -->
 <br />
 <div align="center">
+  <a href="https://github.com/TrifingZW/Proun">
+    <img src="AppScope/resources/base/media/proun_icon.svg" alt="Proun Logo" width="128" height="128">
+  </a>
+
   <h1 align="center">Proun</h1>
 </div>
 
@@ -50,46 +55,6 @@ Proun 以受控工具与任务为中心组织能力。
 4. **委托任务调度**：模型通过 `delegate_task` 创建单次、每日或每周任务；`TaskService` 计算首次到期时间，写入 `tasks` 表，为委托任务发布系统提醒（每日关注不发布到期提醒），并在存在计划任务时启用每 20 分钟一次的 WorkScheduler 周期工作。到期任务通过抢占令牌与运行状态避免重复执行；`TaskExecutor` 复用 `AgentRunner` 与任务专用工具集（仅闹钟、电话、短信），在任务会话中持久化触发消息、工具结果与回复。执行结果写回任务状态、最近结果与错误，重复任务随后计算并安排下一次触发；委托任务的会话消息构成任务详情页的执行记录，每日关注的每次抓取与摘要写入 `task_runs`。委托任务执行遇到需要确认的工具时暂停为“待确认”；后台唤醒产生的待确认还会发布通知，点击通知或系统提醒后通过 `taskId` 打开任务详情，用户确认后从会话断点继续。前台补跑每轮最多 5 个，后台唤醒每轮最多 2 个。首次进入委托页或已有委托任务时会引导开启通知权限；拒绝通知不影响系统提醒与前台补跑。
 5. **每日关注**：模型通过 `watch_topic` 创建关注，当前仅支持每天触发，来源为最多 5 个 Feed 地址和/或一个搜索关键词，搜索来源需要在设置中配置 Tavily 或 Brave。`WatchExecutor` 按游标与 10 分钟重叠窗口抓取（首次回看 24 小时），按条目 key 去重并只保留时间窗口内未读条目；条目摘要过短时最多补充 5 篇网页正文。无新内容时记录 `no_update` 且不调用模型；有新内容时最多取 15 条作为不可信资料交给模型单次总结（不注入工具），成功后写入摘要与来源、标记已见条目并推进游标，失败时不推进游标。连续失败 3 次后任务转为失败；后台唤醒时发出通知。
 6. **持久化与密钥**：本地 RDB `proun.db` 包含 `sessions`、`messages`、`model_configs`、`tasks`、`task_watch_state`、`task_seen_items`、`task_runs` 与 `notes` 表，旧库通过检查并补充缺失列兼容已有结构。Preferences 保存当前模型配置、活跃会话与搜索源设置；模型与搜索服务的 API Key 存入本机 AssetStoreKit。会话支持新建、切换、重命名、删除、自动标题与上次会话恢复，消息、工具调用与结果均按会话持久化。
-
-## 布局
-
-```text
-Proun/
-├─ AppScope/                 应用级配置与图标资源
-├─ entry/                    主模块
-│  └─ src/
-│     ├─ main/ets/           业务源码（见下）
-│     ├─ main/resources/     字符串、颜色、页面配置与媒体资源
-│     ├─ test/               本地单元测试（Hypium）
-│     └─ ohosTest/           设备测试
-├─ build-profile.json5       产品与模块构建配置
-├─ oh-package.json5          依赖声明
-├─ hvigorfile.ts             Hvigor 构建入口
-└─ code-linter.json5         静态检查配置
-```
-
-`entry/src/main/ets/` 内部按职责划分：
-
-- `entryability/`：`EntryAbility`，加载主页面并处理拉起参数。
-- `taskwake/`：`TaskWakeAbility`，`WorkSchedulerExtensionAbility` 后台唤醒入口。
-- `common/`：常量、取消令牌、ID、JSON 读取、启动意图、Markdown 解析、时间格式化与 URL 校验等基础能力。
-- `domain/`：
-  - `models/`：`ChatMessage`、`Session`、`ModelConfig`、`AgentEvent`、`ToolDefinition` 等领域模型。
-  - `agent/`：`AgentRunner` 智能体循环、`PromptBuilder` 系统提示词构建与 `HistoryTrimmer` 历史裁剪。
-  - `tools/`：`AgentTool` 接口与注册表、`ToolCatalog` / `ToolPack` / `ToolMeta` / `ToolSchema` 动态工具目录与参数校验、能力网关接口及全部内置工具。
-  - `tasks/`：委托任务模型、时间规则、运行记录、任务网关与端口、模型运行时。
-  - `watch/`：关注配置、抓取条目与关注端口。
-  - `prompts/`：Agent、连接测试、委托任务与每日关注的提示词模块。
-- `infra/`：
-  - `llm/`：OpenAI 兼容客户端、SSE 解析、流式工具调用累积、协议映射与请求体构造。
-  - `storage/`：RDB 数据库与各仓储（会话、模型配置、任务、关注、笔记）、Preferences 与 AssetStoreKit 密钥存储。
-  - `platform/`：设备能力、权限网关与系统能力网关的鸿蒙实现。
-  - `tasks/`：`HarmonyTaskScheduler`，封装系统提醒、WorkScheduler 与本地通知。
-  - `web/`：受控 HTTP 抓取、RSS/Atom/JSON Feed 解析、HTML 转文本、Tavily/Brave 搜索与搜索配置存储。
-- `service/`：`AppServices` 依赖容器、`AgentController`、`TaskController`、`TaskService`、`TaskExecutor`、`WatchExecutor`、`TaskExecutionRouter` 与 `TaskModelResolver`。
-- `views/` 与 `pages/`：对话、委托、会话、设置视图，`MarkdownView`、`Motion` 动效、`ProunEmblem` 徽记、`UiTheme` 色板与 `pages/Index.ets`。
-
-构建产物与本地环境文件（`build/`、`.hvigor/`、`oh_modules/`、`local.properties`、`.idea/` 等）属于生成物或机器配置，不纳入版本管理，可由标准构建重新产生。
 
 ## 权限
 
