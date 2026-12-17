@@ -2,6 +2,7 @@ import { errorMessage } from '../common/CancelToken';
 import { ChatMessage, MessageRole, MessageStatus, ToolCall } from '../domain/models/ChatMessage';
 import { toolDisplayName } from '../domain/tools/AgentTool';
 import { AgentController } from '../service/AgentController';
+import { MarkdownView } from './MarkdownView';
 import { MOTION_FAST, MOTION_NORMAL, MotionReveal, motion, RunningMark } from './Motion';
 import { ProunEmblem } from './ProunEmblem';
 import { UI_INK, UI_INK_SOFT, UI_LINE_SOFT, UI_MUTED, UI_ON_INK, UI_PAPER, UI_PAPER_LIGHT, UI_RED, UI_RED_DARK } from './UiTheme';
@@ -320,11 +321,7 @@ export struct ChatView {
             }, (call: ToolCall) => call.id)
           }
           if (item.content.length > 0) {
-            Text(item.content)
-              .fontSize(15)
-              .lineHeight(22)
-              .fontColor(UI_INK)
-              .width('100%')
+            MarkdownView({ source: item.content })
           }
         }
         .width('100%')
