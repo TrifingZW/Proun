@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@ohos/hypium';
 import { CancelToken } from '../main/ets/common/CancelToken';
 import { ModelConfig } from '../main/ets/domain/models/ModelConfig';
+import { WATCH_SUMMARY_SYSTEM_PROMPT } from '../main/ets/domain/prompts/WatchPrompts';
 import { ModelRuntime, ModelRuntimeProvider } from '../main/ets/domain/tasks/ModelRuntime';
 import { Task, TaskKind, TaskRepeat, TaskRule } from '../main/ets/domain/tasks/Task';
 import { TaskRun, TaskRunStatus } from '../main/ets/domain/tasks/TaskRun';
@@ -192,7 +193,7 @@ export default function watchExecutorTest() {
       expect(outcome.finalAnswer).assertEqual('今日摘要：要点一。');
       expect(h.llm.requests.length).assertEqual(1);
       const request = h.llm.requests[0];
-      expect(request.systemPrompt.indexOf('每日关注整理助手') >= 0).assertTrue();
+      expect(request.systemPrompt).assertEqual(WATCH_SUMMARY_SYSTEM_PROMPT);
       expect(request.tools.length).assertEqual(0);
       const userContent = request.messages[0].content;
       expect(userContent.indexOf('新条目标题') >= 0).assertTrue();

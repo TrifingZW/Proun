@@ -4,6 +4,7 @@ import { ChatMessage, MessageRole, ToolCall } from '../domain/models/ChatMessage
 import { ModelConfig } from '../domain/models/ModelConfig';
 import { buildSystemPrompt } from '../domain/agent/PromptBuilder';
 import { AgentRunRequest, AgentRunner, ToolConfirmationHandler } from '../domain/agent/AgentRunner';
+import { buildTaskSystemPromptSection, buildTaskTriggerMessage } from '../domain/prompts/TaskPrompts';
 import { Task } from '../domain/tasks/Task';
 import { describeTaskSchedule } from '../domain/tasks/TaskSchedule';
 import { TaskRunExecutor, TaskRunOutcome, TaskRunOutcomeKind } from '../domain/tasks/TaskPorts';
@@ -116,10 +117,8 @@ export class TaskExecutor implements TaskRunExecutor {
    */
   private buildTaskSystemPrompt(tools: ToolDefinition[], now: Date, task: Task): string {
     const base = buildSystemPrompt(tools, now);
-    return `${base}\n\n当前正在执行一个到期的【委托任务】。\n` +
-      `委托目标：${task.goal}\n` +
-      `触发规则：${describeTaskSchedule(task.rule, task.dueAt)}\n` +
-      '请直接推进该目标，不要等待用户的新消息。若调用需要用户确认的工具，系统会暂停并在用户确认后继续。';
+    const section = buildTaskSystemPromptSection(task.goal, describeTaskSchedule(task.rule, task.dueAt));
+    return `${base}\n\n${section}`;
   }
 
   async execute(task: Task, resume: boolean, pauseOnConfirmation: boolean,
@@ -131,9 +130,8 @@ export class TaskExecutor implements TaskRunExecutor {
 
     if (!resume) {
       // 1) 自动执行时记录一条触发消息作为本轮任务输入
-      const triggerContent = `[委托任务自动执行]\n任务目标：${task.goal}\n` +
-        `触发规则：${describeTaskSchedule(task.rule, task.dueAt)}\n` +
-        `本次触发时间：${formatDateTime(now)}\n请直接推进目标；如需确认的工具，系统会暂停等待用户确认。`;
+      const triggerContent = buildTaskTriggerMessage(task.goal,
+        describeTaskSchedule(task.rule, task.dueAt), formatDateTime(now));
       const trigger = new ChatMessage(MessageRole.USER, triggerContent);
       trigger.sessionId = task.sessionId;
       await this.sessions.appendMessage(trigger);

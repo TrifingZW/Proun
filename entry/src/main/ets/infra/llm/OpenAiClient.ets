@@ -4,6 +4,7 @@ import { CancelToken, CancelledError, errorMessage } from '../../common/CancelTo
 import { parseJsonObject, readField, tryParseJsonObject } from '../../common/JsonUtil';
 import { ChatMessage, MessageRole } from '../../domain/models/ChatMessage';
 import { ModelConfig } from '../../domain/models/ModelConfig';
+import { CONNECTION_TEST_SYSTEM_PROMPT, CONNECTION_TEST_USER_MESSAGE } from '../../domain/prompts/ConnectionPrompts';
 import { ChatStreamAccumulator, extractErrorFromPayload, parseCompletionResponse } from './ChatStreamAccumulator';
 import { CallbackStreamListener, LlmClient, LlmRequest, LlmResponse, LlmStreamListener } from './LlmClient';
 import { buildChatEndpoint, buildChatRequestBody, buildRequestHeaders } from './WireMapper';
@@ -74,8 +75,8 @@ export class OpenAiClient implements LlmClient {
   async testConnection(config: ModelConfig, apiKey: string): Promise<string> {
     const testConfig = config.clone();
     testConfig.streamEnabled = false;
-    const message = new ChatMessage(MessageRole.USER, '你好，请回复“连接成功”。');
-    const request = new LlmRequest(testConfig, apiKey, '你是一个连接测试助手，请简短回复。', [message], []);
+    const message = new ChatMessage(MessageRole.USER, CONNECTION_TEST_USER_MESSAGE);
+    const request = new LlmRequest(testConfig, apiKey, CONNECTION_TEST_SYSTEM_PROMPT, [message], []);
     const listener = new CallbackStreamListener((_delta: string) => {
     });
     const response = await this.generate(request, listener, new CancelToken());
