@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { CancelToken, errorMessage } from '../common/CancelToken';
+import { KEY_ACTIVE_CONFIG, KEY_ACTIVE_SESSION } from '../common/AppConstants';
 import { AgentEvent, AgentEventType, AgentEventListener } from '../domain/models/AgentEvent';
 import { ChatMessage, MessageRole, ToolCall } from '../domain/models/ChatMessage';
 import { ModelConfig } from '../domain/models/ModelConfig';
@@ -9,8 +10,6 @@ import { AgentRunRequest, ToolConfirmationHandler } from '../domain/agent/AgentR
 import { toolDisplayName } from '../domain/tools/AgentTool';
 import { AppServices } from './AppServices';
 
-const KEY_ACTIVE_SESSION: string = 'active_session_id';
-const KEY_ACTIVE_CONFIG: string = 'active_config_id';
 const SESSION_TITLE_MAX_LENGTH: number = 20;
 
 /**
@@ -35,6 +34,48 @@ export class AgentController {
 
   private services: AppServices | null = null;
   private cancelToken: CancelToken | null = null;
+
+  /**
+   * 获取已初始化的应用依赖容器。
+   * @returns 依赖容器或 null。
+   */
+  getServices(): AppServices | null {
+    return this.services;
+  }
+
+  /**
+   * 读取已保存的关注搜索服务提供者。
+   * @returns 提供者标识，未配置返回空字符串。
+   */
+  async getSearchProvider(): Promise<string> {
+    const services = this.requireServices();
+    return services.searchConfig.getProvider();
+  }
+
+  /**
+   * 保存搜索服务提供者与 API Key（密钥留空表示保留已有密钥）。
+   * @param provider 提供者标识。
+   * @param apiKeyInput API Key 输入。
+   */
+  async saveSearchConfig(provider: string, apiKeyInput: string): Promise<void> {
+    const services = this.requireServices();
+    await services.searchConfig.setProvider(provider.trim());
+    const key = apiKeyInput.trim();
+    if (key.length > 0) {
+      await services.searchConfig.saveApiKey(key);
+    }
+  }
+
+  /**
+   * 测试搜索服务连通性。
+   * @param provider 提供者标识。
+   * @param apiKeyInput API Key 输入，留空时使用已保存密钥。
+   * @returns 测试结果描述。
+   */
+  async testSearchConfig(provider: string, apiKeyInput: string): Promise<string> {
+    const services = this.requireServices();
+    return services.searchGateway.testConnection(provider, apiKeyInput);
+  }
   private confirmResolver: ((allowed: boolean) => void) | null = null;
   private persistChain: Promise<void> = Promise.resolve();
   private sessionMutationInFlight: boolean = false;
