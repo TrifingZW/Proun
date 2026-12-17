@@ -18,7 +18,7 @@ export class AppPreferences {
    * @param context 应用上下文。
    * @returns 偏好存储实例。
    */
-  static async open(context: common.UIAbilityContext): Promise<AppPreferences> {
+  static async open(context: common.Context): Promise<AppPreferences> {
     const options: preferences.Options = { name: PREFERENCES_NAME };
     const prefs = await preferences.getPreferences(context, options);
     return new AppPreferences(prefs);

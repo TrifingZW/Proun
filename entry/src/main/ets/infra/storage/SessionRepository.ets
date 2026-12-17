@@ -1,6 +1,6 @@
 import { relationalStore } from '@kit.ArkData';
 import { ChatMessage, parseToolCalls, serializeToolCalls } from '../../domain/models/ChatMessage';
-import { Session } from '../../domain/models/Session';
+import { Session, SessionKind } from '../../domain/models/Session';
 import { Database } from './Database';
 
 /**
@@ -19,16 +19,18 @@ export class SessionRepository {
    */
   async listSessions(): Promise<Session[]> {
     const resultSet = await this.db.getStore().querySql(
-      'SELECT id, title, created_at, updated_at FROM sessions ORDER BY updated_at DESC'
+      'SELECT id, title, kind, created_at, updated_at FROM sessions WHERE kind = ? ORDER BY updated_at DESC',
+      [SessionKind.CHAT]
     );
     const sessions: Session[] = [];
     try {
       while (resultSet.goToNextRow()) {
         const id = resultSet.getString(resultSet.getColumnIndex('id'));
         const title = resultSet.getString(resultSet.getColumnIndex('title'));
+        const kind = resultSet.getString(resultSet.getColumnIndex('kind'));
         const createdAt = resultSet.getLong(resultSet.getColumnIndex('created_at'));
         const updatedAt = resultSet.getLong(resultSet.getColumnIndex('updated_at'));
-        const session = new Session(title);
+        const session = new Session(title, kind);
         session.id = id;
         session.createdAt = createdAt;
         session.updatedAt = updatedAt;
@@ -45,9 +47,10 @@ export class SessionRepository {
    * @param session 会话对象。
    */
   async insertSession(session: Session): Promise<void> {
-    const args: relationalStore.ValueType[] = [session.id, session.title, session.createdAt, session.updatedAt];
+    const args: relationalStore.ValueType[] = [session.id, session.title, session.kind, session.createdAt,
+      session.updatedAt];
     await this.db.getStore().executeSql(
-      'INSERT INTO sessions(id, title, created_at, updated_at) VALUES (?, ?, ?, ?)', args
+      'INSERT INTO sessions(id, title, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', args
     );
   }
 
