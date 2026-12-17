@@ -4,7 +4,9 @@ import { formatDateTime } from '../common/TimeFormat';
 import { isHttpUrl } from '../common/WebUrl';
 import { ToolConfirmationHandler } from '../domain/agent/AgentRunner';
 import { Task, TaskKind, TaskRepeat, TaskRule, TaskStatus } from '../domain/tasks/Task';
+import { TaskRun, TaskRunStatus } from '../domain/tasks/TaskRun';
 import { WatchSpec } from '../domain/watch/WatchModels';
+import { WatchStore } from '../domain/watch/WatchPorts';
 import { computeInitialDue, computeNextDueAfterRun, describeTaskSchedule } from '../domain/tasks/TaskSchedule';
 import { TaskGateway } from '../domain/tasks/TaskGateway';
 import {
@@ -33,11 +35,13 @@ export class TaskService implements TaskGateway {
   private deleteSession: TaskSessionDeleter;
   private clock: () => number;
   private searchConfigured: () => Promise<boolean>;
+  private watchStore: WatchStore | null;
 
   constructor(store: TaskStore, scheduler: TaskScheduler, executor: TaskRunExecutor,
     createSession: TaskSessionCreator, deleteSession: TaskSessionDeleter,
     clock: () => number = () => Date.now(),
-    searchConfigured: () => Promise<boolean> = async () => false) {
+    searchConfigured: () => Promise<boolean> = async () => false,
+    watchStore: WatchStore | null = null) {
     this.store = store;
     this.scheduler = scheduler;
     this.executor = executor;
@@ -45,6 +49,7 @@ export class TaskService implements TaskGateway {
     this.deleteSession = deleteSession;
     this.clock = clock;
     this.searchConfigured = searchConfigured;
+    this.watchStore = watchStore;
   }
 
   /**
@@ -125,6 +130,116 @@ export class TaskService implements TaskGateway {
     await this.syncBackgroundWork();
     return `已创建每日关注任务，${describeTaskSchedule(task.rule, task.dueAt)} 获取并总结，` +
       `首次执行：${formatDateTime(task.dueAt)}。`;
+  }
+
+  /**
+   * 生成任务状态的中文描述。
+   * @param status 状态值。
+   * @returns 中文标签。
+   */
+  private statusLabel(status: string): string {
+    if (status === TaskStatus.SCHEDULED) {
+      return '待触发';
+    }
+    if (status === TaskStatus.RUNNING) {
+      return '执行中';
+    }
+    if (status === TaskStatus.WAITING_USER) {
+      return '待确认';
+    }
+    if (status === TaskStatus.DONE) {
+      return '已完成';
+    }
+    if (status === TaskStatus.FAILED) {
+      return '失败';
+    }
+    return '已取消';
+  }
+
+  /**
+   * 截断过长文本。
+   * @param text 原文。
+   * @param maxLength 最大字符数。
+   * @returns 截断后的文本。
+   */
+  private truncate(text: string, maxLength: number): string {
+    const singleLine = text.replace(/\s+/g, ' ').trim();
+    return singleLine.length > maxLength ? `${singleLine.substring(0, maxLength)}…` : singleLine;
+  }
+
+  /**
+   * 生成任务列表摘要供模型查询。
+   * @returns 任务列表文本。
+   */
+  async listTasksSummary(): Promise<string> {
+    const tasks = await this.store.listTasks();
+    if (tasks.length === 0) {
+      return '当前没有委托或关注任务。';
+    }
+    let out = `任务列表（共 ${tasks.length} 个）：\n`;
+    for (let i = 0; i < tasks.length && i < 30; i++) {
+      const task = tasks[i];
+      const kindLabel = task.kind === TaskKind.WATCH ? '关注' : '委托';
+      const resultText = task.lastError.length > 0 ? `错误：${this.truncate(task.lastError, 60)}` :
+        (task.lastResult.length > 0 ? `结果：${this.truncate(task.lastResult, 60)}` : '暂无结果');
+      const line = `- ID: ${task.id} | ${kindLabel} | ${this.statusLabel(task.status)} | ` +
+        `${describeTaskSchedule(task.rule, task.dueAt)} | 目标：${this.truncate(task.goal, 40)} | ${resultText}\n`;
+      if (out.length + line.length > 3500) {
+        out += '…（其余任务已省略）';
+        break;
+      }
+      out += line;
+    }
+    return out;
+  }
+
+  /**
+   * 生成指定任务结果与关注摘要历史文本。
+   * @param taskId 任务 ID。
+   * @returns 任务结果文本。
+   */
+  async getTaskResultSummary(taskId: string): Promise<string> {
+    const task = await this.requireTask(taskId);
+    const kindLabel = task.kind === TaskKind.WATCH ? '关注' : '委托';
+    let out = `任务 ID: ${task.id}\n类型: ${kindLabel}\n状态: ${this.statusLabel(task.status)}\n` +
+      `触发规则: ${describeTaskSchedule(task.rule, task.dueAt)}\n目标: ${task.goal}\n`;
+    if (task.lastError.length > 0) {
+      out += `最近错误: ${task.lastError}\n`;
+    }
+    if (task.lastResult.length > 0) {
+      out += `最近结果:\n${task.lastResult}\n`;
+    } else if (task.lastError.length === 0) {
+      out += '最近结果: 暂无\n';
+    }
+    if (task.kind === TaskKind.WATCH && this.watchStore !== null) {
+      const runs: TaskRun[] = await this.watchStore.listRuns(taskId, 5);
+      if (runs.length > 0) {
+        out += '\n最近每日摘要记录:\n';
+        for (let i = 0; i < runs.length; i++) {
+          const run = runs[i];
+          const statusText = run.status === TaskRunStatus.UPDATED ? `更新 ${run.newCount} 条` :
+            (run.status === TaskRunStatus.FAILED ? '失败' : '无新内容');
+          out += `- ${formatDateTime(run.startedAt)} | ${statusText}`;
+          if (run.status === TaskRunStatus.FAILED && run.error.length > 0) {
+            out += ` | ${this.truncate(run.error, 120)}`;
+          }
+          out += '\n';
+          if (run.status === TaskRunStatus.UPDATED) {
+            out += `${this.truncate(run.summary, 600)}\n`;
+            for (let j = 0; j < run.sources.length && j < 5; j++) {
+              if (run.sources[j].url.length > 0) {
+                out += `  来源: ${run.sources[j].url}\n`;
+              }
+            }
+          }
+          if (out.length > 3600) {
+            out += '…（记录已截断）';
+            break;
+          }
+        }
+      }
+    }
+    return out.length > 4000 ? `${out.substring(0, 4000)}…` : out;
   }
 
   /**
