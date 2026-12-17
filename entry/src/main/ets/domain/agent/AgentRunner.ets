@@ -37,10 +37,12 @@ export class AgentRunRequest {
   confirmHandler: ToolConfirmationHandler;
   listener: AgentEventListener;
   cancelToken: CancelToken;
+  pauseOnConfirmation: boolean;
 
   constructor(sessionId: string, config: ModelConfig, apiKey: string, history: ChatMessage[],
     tools: ToolDefinition[], systemPrompt: string, toolContext: ToolRunContext,
-    confirmHandler: ToolConfirmationHandler, listener: AgentEventListener, cancelToken: CancelToken) {
+    confirmHandler: ToolConfirmationHandler, listener: AgentEventListener, cancelToken: CancelToken,
+    pauseOnConfirmation: boolean = false) {
     this.sessionId = sessionId;
     this.config = config;
     this.apiKey = apiKey;
@@ -51,7 +53,17 @@ export class AgentRunRequest {
     this.confirmHandler = confirmHandler;
     this.listener = listener;
     this.cancelToken = cancelToken;
+    this.pauseOnConfirmation = pauseOnConfirmation;
   }
+}
+
+/**
+ * 工具调用循环的单步结果。
+ */
+enum ToolLoopOutcome {
+  CONTINUE = 'continue',
+  CANCELLED = 'cancelled',
+  PAUSED = 'paused'
 }
 
 /**
@@ -87,6 +99,15 @@ export class AgentRunner {
     const cancel = request.cancelToken;
     const partial = new PartialTextHolder();
     try {
+      const pendingOutcome = await this.resolvePendingToolCalls(request, history, cancel);
+      if (pendingOutcome === ToolLoopOutcome.PAUSED) {
+        return;
+      }
+      if (pendingOutcome === ToolLoopOutcome.CANCELLED) {
+        this.emitRunCancelled(request);
+        return;
+      }
+
       for (let step = 0; step < this.maxSteps; step++) {
         cancel.throwIfCancelled();
         const response = await this.callModel(request, history, request.tools, partial, cancel);
@@ -99,8 +120,11 @@ export class AgentRunner {
           this.emitRunCompleted(request, assistant.content);
           return;
         }
-        const cancelled = await this.executeToolCalls(request, history, response.toolCalls, cancel);
-        if (cancelled) {
+        const outcome = await this.executeToolCalls(request, history, response.toolCalls, cancel);
+        if (outcome === ToolLoopOutcome.PAUSED) {
+          return;
+        }
+        if (outcome === ToolLoopOutcome.CANCELLED) {
           this.emitRunCancelled(request);
           return;
         }
@@ -163,64 +187,141 @@ export class AgentRunner {
    * @returns 是否因取消而中止。
    */
   private async executeToolCalls(request: AgentRunRequest, history: ChatMessage[], toolCalls: ToolCall[],
-    cancel: CancelToken): Promise<boolean> {
+    cancel: CancelToken): Promise<ToolLoopOutcome> {
     for (let i = 0; i < toolCalls.length; i++) {
       if (cancel.cancelled) {
         this.appendCancelledRange(request, history, toolCalls, i);
-        return true;
+        return ToolLoopOutcome.CANCELLED;
       }
-      const call = toolCalls[i];
-      let result: ToolResult | null = null;
-      const tool = this.registry.get(call.name);
-      if (tool === null) {
-        result = ToolResult.failure(`未知工具：${call.name}`);
-      } else {
-        let parsedArgs: Record<string, Object> | null = null;
-        let parseError = '';
-        try {
-          parsedArgs = parseToolArgumentsJson(call.argumentsJson);
-        } catch (err) {
-          parseError = errorMessage(err as Object);
+      const outcome = await this.executeSingleToolCall(request, history, toolCalls[i], cancel);
+      if (outcome === ToolLoopOutcome.PAUSED) {
+        return ToolLoopOutcome.PAUSED;
+      }
+      if (outcome === ToolLoopOutcome.CANCELLED) {
+        this.appendCancelledRange(request, history, toolCalls, i);
+        return ToolLoopOutcome.CANCELLED;
+      }
+    }
+    return ToolLoopOutcome.CONTINUE;
+  }
+
+  /**
+   * 处理历史中缺少工具结果的待续调用（等待确认暂停后的断点恢复）。
+   * @param request 运行请求。
+   * @param history 上下文消息。
+   * @param cancel 取消令牌。
+   * @returns 循环结果。
+   */
+  private async resolvePendingToolCalls(request: AgentRunRequest, history: ChatMessage[],
+    cancel: CancelToken): Promise<ToolLoopOutcome> {
+    const pending = this.findPendingToolCalls(history);
+    if (pending.length === 0) {
+      return ToolLoopOutcome.CONTINUE;
+    }
+    return this.executeToolCalls(request, history, pending, cancel);
+  }
+
+  /**
+   * 查找末尾 assistant 消息中尚无对应 tool 结果的工具调用。
+   * @param history 上下文消息。
+   * @returns 待执行的工具调用列表。
+   */
+  private findPendingToolCalls(history: ChatMessage[]): ToolCall[] {
+    let index = history.length - 1;
+    const doneIds: string[] = [];
+    while (index >= 0 && history[index].role === MessageRole.TOOL) {
+      doneIds.push(history[index].toolCallId);
+      index--;
+    }
+    if (index < 0) {
+      return [];
+    }
+    const last = history[index];
+    if (last.role !== MessageRole.ASSISTANT || last.toolCalls.length === 0) {
+      return [];
+    }
+    const pending: ToolCall[] = [];
+    for (let i = 0; i < last.toolCalls.length; i++) {
+      const call = last.toolCalls[i];
+      let done = false;
+      for (let j = 0; j < doneIds.length; j++) {
+        if (doneIds[j] === call.id) {
+          done = true;
+          break;
         }
-        if (parsedArgs === null || parseError.length > 0) {
-          result = ToolResult.failure(`工具参数不是有效的 JSON 对象：${parseError}`);
-        } else {
-          const validationError = validateToolArguments(tool.parameters, parsedArgs);
-          if (validationError.length > 0) {
-            result = ToolResult.failure(`参数校验失败：${validationError}`);
-          } else if (tool.requiresConfirmation) {
-            const confirmEvent = new AgentEvent(AgentEventType.TOOL_CONFIRMATION_REQUESTED);
-            confirmEvent.toolCall = call;
-            this.emitEvent(request, confirmEvent);
-            let allowed = false;
-            let confirmError = '';
-            try {
-              allowed = await request.confirmHandler.confirm(call, cancel);
-            } catch (err) {
-              confirmError = errorMessage(err as Object);
-            }
-            if (cancel.cancelled) {
-              this.appendCancelledRange(request, history, toolCalls, i);
-              return true;
-            }
-            if (confirmError.length > 0) {
-              result = ToolResult.failure(`确认流程异常：${confirmError}`);
-            } else if (!allowed) {
-              result = ToolResult.failure('用户拒绝了此操作，工具未执行。');
-            } else {
-              result = await this.executeWithEvents(request, tool, parsedArgs, call);
-            }
+      }
+      if (!done) {
+        pending.push(call);
+      }
+    }
+    return pending;
+  }
+
+  /**
+   * 执行单个工具调用并在成功后写入观察结果。
+   * @param request 运行请求。
+   * @param history 上下文消息。
+   * @param call 工具调用。
+   * @param cancel 取消令牌。
+   * @returns 单步结果。
+   */
+  private async executeSingleToolCall(request: AgentRunRequest, history: ChatMessage[], call: ToolCall,
+    cancel: CancelToken): Promise<ToolLoopOutcome> {
+    let result: ToolResult | null = null;
+    const tool = this.registry.get(call.name);
+    if (tool === null) {
+      result = ToolResult.failure(`未知工具：${call.name}`);
+    } else {
+      let parsedArgs: Record<string, Object> | null = null;
+      let parseError = '';
+      try {
+        parsedArgs = parseToolArgumentsJson(call.argumentsJson);
+      } catch (err) {
+        parseError = errorMessage(err as Object);
+      }
+      if (parsedArgs === null || parseError.length > 0) {
+        result = ToolResult.failure(`工具参数不是有效的 JSON 对象：${parseError}`);
+      } else {
+        const validationError = validateToolArguments(tool.parameters, parsedArgs);
+        if (validationError.length > 0) {
+          result = ToolResult.failure(`参数校验失败：${validationError}`);
+        } else if (tool.requiresConfirmation) {
+          if (request.pauseOnConfirmation) {
+            const pausedEvent = new AgentEvent(AgentEventType.RUN_PAUSED);
+            pausedEvent.toolCall = call;
+            this.emitEvent(request, pausedEvent);
+            return ToolLoopOutcome.PAUSED;
+          }
+          const confirmEvent = new AgentEvent(AgentEventType.TOOL_CONFIRMATION_REQUESTED);
+          confirmEvent.toolCall = call;
+          this.emitEvent(request, confirmEvent);
+          let allowed = false;
+          let confirmError = '';
+          try {
+            allowed = await request.confirmHandler.confirm(call, cancel);
+          } catch (err) {
+            confirmError = errorMessage(err as Object);
+          }
+          if (cancel.cancelled) {
+            return ToolLoopOutcome.CANCELLED;
+          }
+          if (confirmError.length > 0) {
+            result = ToolResult.failure(`确认流程异常：${confirmError}`);
+          } else if (!allowed) {
+            result = ToolResult.failure('用户拒绝了此操作，工具未执行。');
           } else {
             result = await this.executeWithEvents(request, tool, parsedArgs, call);
           }
+        } else {
+          result = await this.executeWithEvents(request, tool, parsedArgs, call);
         }
       }
-      if (result === null) {
-        result = ToolResult.failure('工具未产生结果');
-      }
-      this.appendToolResult(request, history, call, result);
     }
-    return false;
+    if (result === null) {
+      result = ToolResult.failure('工具未产生结果');
+    }
+    this.appendToolResult(request, history, call, result);
+    return ToolLoopOutcome.CONTINUE;
   }
 
   /**

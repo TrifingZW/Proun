@@ -1,4 +1,5 @@
 import { ToolDefinition, ToolResult } from '../models/ToolDefinition';
+import { TaskGateway } from '../tasks/TaskGateway';
 
 /**
  * 系统提醒能力网关，隔离鸿蒙 reminderAgentManager。
@@ -49,6 +50,7 @@ export interface ToolRunContext {
 
   readonly reminders: ReminderGateway;
   readonly telephony: TelephonyGateway;
+  readonly tasks: TaskGateway;
 }
 
 /**
@@ -132,6 +134,12 @@ export function toolDisplayName(name: string): string {
   }
   if (name === 'send_sms') {
     return '发送短信';
+  }
+  if (name === 'delegate_task') {
+    return '创建委托任务';
+  }
+  if (name === 'watch_topic') {
+    return '创建每日关注';
   }
   return name;
 }

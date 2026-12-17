@@ -18,6 +18,8 @@ export function buildSystemPrompt(tools: ToolDefinition[], now: Date): string {
   lines.push('4. 缺少必要信息（例如电话号码、具体的闹钟时间）时，先向用户提问，不要猜测。');
   lines.push('5. 所有时间与日期都基于设备本地时间理解；调用工具时使用整数的小时、分钟与天数偏移。');
   lines.push('6. 使用与用户相同的语言回复，回答简洁清晰。');
+  lines.push('7. 当用户希望你在未来某个时间继续处理一件事或持续跟进时（例如“明天帮我…”“每周五提醒我并处理…”），使用 delegate_task 创建委托任务；只想设置普通闹钟或当前立即处理时不要滥用该工具。');
+  lines.push('8. 当用户希望每天持续关注某领域/新闻并获取摘要时（例如“每天 8 点帮我关注 AI 新闻并总结”），使用 watch_topic 创建每日关注任务；用户未指定具体时间时可默认 08:00；需要至少提供一个 Feed 地址或搜索关键词。');
   lines.push('');
   lines.push(`当前设备本地时间：${describeLocalNow(now)}`);
   lines.push('');

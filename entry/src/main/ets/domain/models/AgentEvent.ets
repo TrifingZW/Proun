@@ -10,6 +10,7 @@ export enum AgentEventType {
   TOOL_CONFIRMATION_REQUESTED = 'tool_confirmation_requested',
   TOOL_STARTED = 'tool_started',
   TOOL_COMPLETED = 'tool_completed',
+  RUN_PAUSED = 'run_paused',
   RUN_COMPLETED = 'run_completed',
   RUN_FAILED = 'run_failed',
   RUN_CANCELLED = 'run_cancelled'
