@@ -42,6 +42,12 @@
     ],
     "extensionAbilities": [
       {
+        "name": "TaskWakeAbility",
+        "srcEntry": "./ets/taskwake/TaskWakeAbility.ets",
+        "type": "workScheduler",
+        "exported": false
+      },
+      {
         "name": "EntryBackupAbility",
         "srcEntry": "./ets/entrybackupability/EntryBackupAbility.ets",
         "type": "backup",

@@ -1,12 +1,40 @@
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
+import { LAUNCH_TASK_EVENT, LaunchIntent } from '../common/LaunchIntent';
 
 const DOMAIN = 0x0000;
 
 export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onCreate');
+    this.captureTaskIntent(want);
+  }
+
+  /**
+   * 处理热启动时新的 Want，记录并通知页面打开对应任务。
+   * @param want 启动参数。
+   * @param launchParam 启动原因。
+   */
+  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    hilog.info(DOMAIN, 'testTag', '%{public}s', 'Ability onNewWant');
+    this.captureTaskIntent(want);
+    this.context.eventHub.emit(LAUNCH_TASK_EVENT);
+  }
+
+  /**
+   * 从 Want 参数中提取委托任务 ID。
+   * @param want 启动参数。
+   */
+  private captureTaskIntent(want: Want): void {
+    const parameters = want.parameters;
+    if (parameters === undefined) {
+      return;
+    }
+    const value = parameters['taskId'];
+    if (typeof value === 'string' && value.length > 0) {
+      LaunchIntent.setTaskId(value);
+    }
   }
 
   onDestroy(): void {

@@ -2,6 +2,7 @@ import { common, Want } from '@kit.AbilityKit';
 import { reminderAgentManager } from '@kit.BackgroundTasksKit';
 import { errorMessage } from '../../common/CancelToken';
 import { formatDateTime, pad2 } from '../../common/TimeFormat';
+import { TaskGateway } from '../../domain/tasks/TaskGateway';
 import { ReminderGateway, TelephonyGateway, ToolRunContext } from '../../domain/tools/AgentTool';
 import { call } from '@kit.TelephonyKit';
 
@@ -99,9 +100,9 @@ export class HarmonyReminderGateway implements ReminderGateway {
  * 鸿蒙电话与短信网关：拉起系统界面并如实返回需要用户确认的状态。
  */
 export class HarmonyTelephonyGateway implements TelephonyGateway {
-  private context: common.UIAbilityContext;
+  private context: common.Context;
 
-  constructor(context: common.UIAbilityContext) {
+  constructor(context: common.Context) {
     this.context = context;
   }
 
@@ -112,7 +113,7 @@ export class HarmonyTelephonyGateway implements TelephonyGateway {
    */
   async openCall(number: string): Promise<string> {
     try {
-      await call.makeCall(this.context, number);
+      await call.makeCall(this.context as common.UIAbilityContext, number);
       return `已打开系统通话界面，号码 ${number}。需要用户在系统界面中确认后才会拨出，电话尚未接通。`;
     } catch (err) {
       throw platformError('打开通话界面失败', err as Object);
@@ -134,7 +135,7 @@ export class HarmonyTelephonyGateway implements TelephonyGateway {
       parameters: parameters
     };
     try {
-      await this.context.startAbility(want);
+      await (this.context as common.UIAbilityContext).startAbility(want);
       return `已打开系统短信编辑界面，收件人 ${number}，并提交了短信内容。需要用户在系统界面中确认并点击发送，应用无法静默发送，短信尚未发出。`;
     } catch (err) {
       throw platformError('打开短信编辑界面失败', err as Object);
@@ -148,10 +149,12 @@ export class HarmonyTelephonyGateway implements TelephonyGateway {
 export class DefaultToolRunContext implements ToolRunContext {
   readonly reminders: ReminderGateway;
   readonly telephony: TelephonyGateway;
+  readonly tasks: TaskGateway;
 
-  constructor(context: common.UIAbilityContext) {
+  constructor(context: common.Context, taskGateway: TaskGateway) {
     this.reminders = new HarmonyReminderGateway();
     this.telephony = new HarmonyTelephonyGateway(context);
+    this.tasks = taskGateway;
   }
 
   /**
