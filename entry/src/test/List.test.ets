@@ -13,6 +13,12 @@ import watchTopicToolTest from './WatchTopicTool.test';
 import webParsingTest from './WebParsing.test';
 import watchExecutorTest from './WatchExecutor.test';
 import markdownParserTest from './MarkdownParser.test';
+import toolCatalogTest from './ToolCatalog.test';
+import timeToolsTest from './TimeTools.test';
+import deviceToolsTest from './DeviceTools.test';
+import noteToolsTest from './NoteTools.test';
+import webToolsTest from './WebTools.test';
+import taskControlToolsTest from './TaskControlTools.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -30,4 +36,10 @@ export default function testsuite() {
   webParsingTest();
   watchExecutorTest();
   markdownParserTest();
+  toolCatalogTest();
+  timeToolsTest();
+  deviceToolsTest();
+  noteToolsTest();
+  webToolsTest();
+  taskControlToolsTest();
 }

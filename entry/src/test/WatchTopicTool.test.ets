@@ -28,6 +28,26 @@ class RecordingWatchGateway implements TaskGateway {
     this.rule = rule;
     return '已创建每日关注任务。';
   }
+
+  async listTasksSummary(): Promise<string> {
+    return 'no tasks';
+  }
+
+  async getTaskResultSummary(taskId: string): Promise<string> {
+    return 'task-result';
+  }
+
+  async cancelTask(taskId: string): Promise<void> {
+  }
+
+  async runNow(taskId: string): Promise<void> {
+  }
+
+  async retryTask(taskId: string): Promise<void> {
+  }
+
+  async deleteTask(taskId: string): Promise<void> {
+  }
 }
 
 class DummyReminderGateway2 implements ReminderGateway {

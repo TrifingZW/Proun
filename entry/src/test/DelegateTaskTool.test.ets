@@ -26,6 +26,26 @@ class RecordingTaskGateway implements TaskGateway {
     this.calls++;
     return 'watch-created';
   }
+
+  async listTasksSummary(): Promise<string> {
+    return 'no tasks';
+  }
+
+  async getTaskResultSummary(taskId: string): Promise<string> {
+    return 'task-result';
+  }
+
+  async cancelTask(taskId: string): Promise<void> {
+  }
+
+  async runNow(taskId: string): Promise<void> {
+  }
+
+  async retryTask(taskId: string): Promise<void> {
+  }
+
+  async deleteTask(taskId: string): Promise<void> {
+  }
 }
 
 class DummyReminderGateway implements ReminderGateway {

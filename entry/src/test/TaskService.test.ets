@@ -3,7 +3,9 @@ import { CancelToken } from '../main/ets/common/CancelToken';
 import { ToolConfirmationHandler } from '../main/ets/domain/agent/AgentRunner';
 import { ToolCall } from '../main/ets/domain/models/ChatMessage';
 import { Task, TaskKind, TaskRepeat, TaskRule, TaskStatus } from '../main/ets/domain/tasks/Task';
-import { WatchSpec } from '../main/ets/domain/watch/WatchModels';
+import { TaskRun, TaskRunSource, TaskRunStatus } from '../main/ets/domain/tasks/TaskRun';
+import { WatchItem, WatchSpec } from '../main/ets/domain/watch/WatchModels';
+import { WatchStore } from '../main/ets/domain/watch/WatchPorts';
 import {
   TaskRunExecutor,
   TaskRunOutcome,
@@ -180,6 +182,41 @@ class DummyConfirmHandler implements ToolConfirmationHandler {
   }
 }
 
+class SummaryWatchStore implements WatchStore {
+  runs: TaskRun[] = [];
+
+  async getCursor(taskId: string): Promise<number> {
+    return -1;
+  }
+
+  async setCursor(taskId: string, cursorAt: number, updatedAt: number): Promise<void> {
+  }
+
+  async listSeenKeys(taskId: string): Promise<string[]> {
+    return [];
+  }
+
+  async markSeen(taskId: string, items: WatchItem[], seenAt: number): Promise<void> {
+  }
+
+  async insertRun(run: TaskRun): Promise<void> {
+    this.runs.push(run);
+  }
+
+  async listRuns(taskId: string, limit: number): Promise<TaskRun[]> {
+    const result: TaskRun[] = [];
+    for (let i = 0; i < this.runs.length && result.length < limit; i++) {
+      if (this.runs[i].taskId === taskId) {
+        result.push(this.runs[i]);
+      }
+    }
+    return result;
+  }
+
+  async prune(taskId: string, seenBefore: number, keepRuns: number): Promise<void> {
+  }
+}
+
 class TestHarness {
   clock: FakeClock;
   store: FakeTaskStore;
@@ -191,7 +228,7 @@ class TestHarness {
   private sessionCounter: number = 0;
   searchConfigured: boolean = true;
 
-  constructor(nowMs: number) {
+  constructor(nowMs: number, watchStore: WatchStore | null = null) {
     this.clock = new FakeClock(nowMs);
     this.store = new FakeTaskStore();
     this.scheduler = new FakeTaskScheduler();
@@ -208,7 +245,7 @@ class TestHarness {
     };
     const harness = this;
     this.service = new TaskService(this.store, this.scheduler, this.executor, createSession, deleteSession,
-      () => this.clock.now, async () => harness.searchConfigured);
+      () => this.clock.now, async () => harness.searchConfigured, watchStore);
   }
 
   addTask(rule: TaskRule, dueAt: number, status: string, reminderId: number = -1): Task {
@@ -450,6 +487,66 @@ export default function taskServiceTest() {
       await first;
       await second;
       expect(h.executor.calls).assertEqual(1);
+    });
+
+    it('summarizesTaskListAndWatchResultHistory', 0, async () => {
+      const watchStore = new SummaryWatchStore();
+      const h = new TestHarness(nowMs, watchStore);
+      expect((await h.service.listTasksSummary()).indexOf('没有') >= 0).assertTrue();
+
+      const task = h.addTask(new TaskRule(TaskRepeat.ONCE, 10, 0, 0, 0), nowMs, TaskStatus.SCHEDULED, 9);
+      task.lastResult = '委托完成结果';
+      const watchTask = h.addWatchTask(new TaskRule(TaskRepeat.DAILY, 8, 0, -1, 0), nowMs,
+        TaskStatus.SCHEDULED);
+      watchTask.lastResult = '每日摘要';
+      const list = await h.service.listTasksSummary();
+      expect(list.indexOf(task.id) >= 0).assertTrue();
+      expect(list.indexOf('关注') >= 0).assertTrue();
+      expect(list.indexOf('委托完成结果') >= 0).assertTrue();
+
+      const run = new TaskRun(watchTask.id);
+      run.startedAt = nowMs;
+      run.status = TaskRunStatus.UPDATED;
+      run.newCount = 2;
+      run.summary = '今日关注要点';
+      run.sources = [new TaskRunSource('来源文章', 'https://example.com/a')];
+      watchStore.runs.push(run);
+      const failedRun = new TaskRun(watchTask.id);
+      failedRun.startedAt = nowMs - 1000;
+      failedRun.status = TaskRunStatus.FAILED;
+      failedRun.error = '抓取超时';
+      watchStore.runs.push(failedRun);
+      const detail = await h.service.getTaskResultSummary(watchTask.id);
+      expect(detail.indexOf('今日关注要点') >= 0).assertTrue();
+      expect(detail.indexOf('https://example.com/a') >= 0).assertTrue();
+      expect(detail.indexOf('抓取超时') >= 0).assertTrue();
+      expect(detail.indexOf('每日摘要') >= 0).assertTrue();
+
+      let missingFailed = false;
+      try {
+        await h.service.getTaskResultSummary('missing_task');
+      } catch (err) {
+        missingFailed = true;
+      }
+      expect(missingFailed).assertTrue();
+
+      const doneTask = h.addTask(new TaskRule(TaskRepeat.ONCE, 10, 0, 0, 0), nowMs, TaskStatus.DONE);
+      let runRejected = false;
+      try {
+        await h.service.runNow(doneTask.id);
+      } catch (err) {
+        runRejected = true;
+      }
+      expect(runRejected).assertTrue();
+      const runningTask = h.addTask(new TaskRule(TaskRepeat.ONCE, 10, 0, 0, 0), nowMs,
+        TaskStatus.RUNNING);
+      let cancelRejected = false;
+      try {
+        await h.service.cancelTask(runningTask.id);
+      } catch (err) {
+        cancelRejected = true;
+      }
+      expect(cancelRejected).assertTrue();
     });
   });
 }
