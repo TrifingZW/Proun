@@ -81,7 +81,7 @@ jobs:
       - name: Install Linux dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y libgl1-mesa-dev
+          sudo apt-get install --no-install-recommends -y libgl1-mesa-dev zip
 
       - name: Setup JDK 21
         uses: actions/setup-java@v4
@@ -213,12 +213,15 @@ jobs:
             echo "::error::No APP package produced"
             exit 1
           fi
-          app_out="dist/${APP_NAME}-${VERSION}-release-unsigned.app"
-          cp "${app_src}" "${app_out}"
+          app_raw="dist/${APP_NAME}-${VERSION}-release-unsigned.app"
+          cp "${app_src}" "${app_raw}"
+          app_zip="${app_raw}.zip"
+          zip -q -j "${app_zip}" "${app_raw}"
+          rm -f "${app_raw}"
 
           if [[ "${SIGNED}" == "true" ]]; then
-            hap_out="dist/${APP_NAME}-${VERSION}-release-signed.hap"
-            if [[ ! -s "${hap_out}" ]]; then
+            hap_raw="dist/${APP_NAME}-${VERSION}-release-signed.hap"
+            if [[ ! -s "${hap_raw}" ]]; then
               echo "::error::Signed HAP missing"
               exit 1
             fi
@@ -229,11 +232,14 @@ jobs:
               echo "::error::No HAP produced"
               exit 1
             fi
-            hap_out="dist/${APP_NAME}-${VERSION}-release-unsigned.hap"
-            cp "${hap_src}" "${hap_out}"
+            hap_raw="dist/${APP_NAME}-${VERSION}-release-unsigned.hap"
+            cp "${hap_src}" "${hap_raw}"
           fi
+          hap_zip="${hap_raw}.zip"
+          zip -q -j "${hap_zip}" "${hap_raw}"
+          rm -f "${hap_raw}"
 
-          for file in "${app_out}" "${hap_out}"; do
+          for file in "${app_zip}" "${hap_zip}"; do
             name="$(basename "${file}")"
             (cd dist && sha256sum "${name}" > "${name}.sha256")
           done
@@ -244,8 +250,7 @@ jobs:
         with:
           name: ${{ env.APP_NAME }}-${{ steps.version.outputs.value }}
           path: |
-            dist/*.app
-            dist/*.hap
+            dist/*.zip
             dist/*.sha256
           if-no-files-found: error
           overwrite: true
@@ -280,8 +285,13 @@ jobs:
             notes+=(--prerelease)
           fi
 
-          if draft="$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${tag}" --jq '.draft' 2>/dev/null)"; then
+          rid=""
+          if rid="$(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"${tag}\") | .id" | head -n 1)"; then
             :
+          fi
+          if [[ -n "${rid}" ]]; then
+            draft="$(gh api "repos/${GITHUB_REPOSITORY}/releases/${rid}" --jq '.draft')"
           else
             draft=true
             gh release create "${tag}" --draft --title "${tag}" --verify-tag "${notes[@]}"
