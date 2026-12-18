@@ -36,23 +36,23 @@ export default function taskControlToolsTest() {
       const context = new TestToolContext(1000, gateway);
 
       const cancel = new CancelTaskTool();
-      expect(cancel.requiresConfirmation).assertTrue();
+      expect(cancel.requiresConfirmation).assertFalse();
       expect((await cancel.execute(parseToolArgumentsJson('{"taskId":"task_1"}'), context)).ok).assertTrue();
       expect(gateway.cancelled[0]).assertEqual('task_1');
       expect((await cancel.execute({}, context)).ok).assertFalse();
 
       const runNow = new RunTaskNowTool();
-      expect(runNow.requiresConfirmation).assertTrue();
+      expect(runNow.requiresConfirmation).assertFalse();
       expect((await runNow.execute(parseToolArgumentsJson('{"taskId":"task_2"}'), context)).ok).assertTrue();
       expect(gateway.runNowIds[0]).assertEqual('task_2');
 
       const retry = new RetryTaskTool();
-      expect(retry.requiresConfirmation).assertTrue();
+      expect(retry.requiresConfirmation).assertFalse();
       expect((await retry.execute(parseToolArgumentsJson('{"taskId":"task_3"}'), context)).ok).assertTrue();
       expect(gateway.retried[0]).assertEqual('task_3');
 
       const remove = new DeleteTaskTool();
-      expect(remove.requiresConfirmation).assertTrue();
+      expect(remove.requiresConfirmation).assertFalse();
       expect((await remove.execute(parseToolArgumentsJson('{"taskId":"task_4"}'), context)).ok).assertTrue();
       expect(gateway.deleted[0]).assertEqual('task_4');
     });

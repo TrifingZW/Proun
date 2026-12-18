@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { window } from '@kit.ArkUI';
 import { LAUNCH_TASK_EVENT, LaunchIntent } from '../common/LaunchIntent';
 import { AgentController } from '../service/AgentController';
 import { TaskController } from '../service/TaskController';
@@ -21,6 +22,8 @@ struct Index {
   @Local activeTab: number = 0;
   @Local pageShown: boolean = false;
   @Local pressedTab: number = -1;
+  @Local statusBarHeight: number = 0;
+  @Local navigationBarHeight: number = 0;
   private launchCallback: () => void = () => {
     this.handleLaunchEvent();
   };
@@ -28,6 +31,7 @@ struct Index {
   aboutToAppear(): void {
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
     context.eventHub.on(LAUNCH_TASK_EVENT, this.launchCallback);
+    this.loadSystemBarInsets();
     this.initController();
   }
 
@@ -67,6 +71,30 @@ struct Index {
       await this.taskController.init(services, context);
     }
     this.handleLaunchEvent();
+  }
+
+  /**
+   * 读取系统状态栏与导航栏占用高度，用于沉浸式布局避让。
+   */
+  private async loadSystemBarInsets(): Promise<void> {
+    try {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const mainWindow = await window.getLastWindow(context);
+      const systemArea = mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM);
+      let topPx = systemArea.topRect.height;
+      let bottomPx = systemArea.bottomRect.height;
+      try {
+        const indicatorArea = mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
+        if (indicatorArea.visible && indicatorArea.bottomRect.height > bottomPx) {
+          bottomPx = indicatorArea.bottomRect.height;
+        }
+      } catch (err) {
+      }
+      const uiContext = this.getUIContext();
+      this.statusBarHeight = uiContext.px2vp(topPx);
+      this.navigationBarHeight = uiContext.px2vp(bottomPx);
+    } catch (err) {
+    }
   }
 
   /**
@@ -227,7 +255,7 @@ struct Index {
         .alignItems(VerticalAlign.Center)
       }
       .width('100%')
-      .padding({ left: 16, right: 16, top: 14, bottom: 12 })
+      .padding({ left: 16, right: 16, top: 14 + this.statusBarHeight, bottom: 12 })
       .backgroundColor(UI_INK)
 
       Row()
@@ -397,29 +425,15 @@ struct Index {
         .color(UI_INK)
       Row() {
         this.TabButton(0, '01', '对话')
-        Divider()
-          .vertical(true)
-          .strokeWidth(1)
-          .color(UI_LINE_SOFT)
-          .height(40)
         this.TabButton(1, '02', '委托')
-        Divider()
-          .vertical(true)
-          .strokeWidth(1)
-          .color(UI_LINE_SOFT)
-          .height(40)
         this.TabButton(2, '03', '会话')
-        Divider()
-          .vertical(true)
-          .strokeWidth(1)
-          .color(UI_LINE_SOFT)
-          .height(40)
         this.TabButton(3, '04', '设置')
       }
       .width('100%')
       .alignItems(VerticalAlign.Center)
     }
     .width('100%')
+    .padding({ bottom: this.navigationBarHeight })
     .backgroundColor(UI_PAPER_LIGHT)
   }
 }

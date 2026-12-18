@@ -130,7 +130,7 @@ export default function deviceToolsTest() {
       const readResult = await read.execute({}, context);
       expect(readResult.ok).assertTrue();
       expect(readResult.content.indexOf('hello') >= 0).assertTrue();
-      expect(read.requiresConfirmation).assertTrue();
+      expect(read.requiresConfirmation).assertFalse();
       gateway.clipboardText = '';
       const empty = await read.execute({}, context);
       expect(empty.ok).assertTrue();
@@ -163,7 +163,7 @@ export default function deviceToolsTest() {
       const context = new TestToolContext();
       context.device = gateway;
       const openUrl = new OpenUrlTool();
-      expect(openUrl.requiresConfirmation).assertTrue();
+      expect(openUrl.requiresConfirmation).assertFalse();
       expect((await openUrl.execute(parseToolArgumentsJson('{"url":"https://example.com"}'), context)).ok)
         .assertTrue();
       expect(gateway.openedUrls[0]).assertEqual('https://example.com');

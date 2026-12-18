@@ -89,5 +89,24 @@ export default function toolCatalogTest() {
       expect(definitions.length).assertEqual(1);
       expect(definitions[0].name).assertEqual('set_alarm');
     });
+
+    it('exportsAllDefinitionsInFixedPackOrder', 0, () => {
+      const alarm = new CatalogFakeTool('set_alarm', 'core');
+      const phone = new CatalogFakeTool('call_phone', 'core');
+      const web = new CatalogFakeTool('web_fetch', 'web');
+      const catalog = new ToolCatalog([
+        new ToolPack('core', '核心', 'desc', true, [], [alarm, phone]),
+        new ToolPack('web', '网页', 'desc', true, [], [web])
+      ]);
+      const imported = catalog.allDefinitions();
+      expect(imported.length).assertEqual(3);
+      expect(imported[0].name).assertEqual('set_alarm');
+      expect(imported[1].name).assertEqual('call_phone');
+      expect(imported[2].name).assertEqual('web_fetch');
+      const repeated = catalog.allDefinitions();
+      expect(repeated[0].name).assertEqual('set_alarm');
+      expect(repeated[1].name).assertEqual('call_phone');
+      expect(repeated[2].name).assertEqual('web_fetch');
+    });
   });
 }

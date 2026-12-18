@@ -21,7 +21,7 @@ export class WatchTopicTool implements AgentTool {
   readonly description: string = '创建一个每日自动执行的关注任务：每天在指定时间抓取 RSS/Atom/JSON Feed 或搜索' +
     '结果，去重后总结新增内容并保存每日摘要。当用户希望“每天关注某领域/新闻并总结给我”时调用；' +
     '只做一次性行动时不要调用。';
-  readonly requiresConfirmation: boolean = true;
+  readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('watch', 'core', false, false,
     ['每天', '关注', '新闻', '资讯', '订阅', '总结', 'rss', 'feed', 'watch']);
   readonly parameters: Record<string, Object>;

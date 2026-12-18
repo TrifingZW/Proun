@@ -99,7 +99,7 @@ export default function watchTopicToolTest() {
       expect(gateway.topic).assertEqual('AI 行业新闻');
       expect(gateway.spec !== null ? gateway.spec.feeds.length : 0).assertEqual(1);
       expect(gateway.rule !== null ? gateway.rule.repeat : '').assertEqual('daily');
-      expect(tool.requiresConfirmation).assertTrue();
+      expect(tool.requiresConfirmation).assertFalse();
       expect(tool.name).assertEqual('watch_topic');
     });
 

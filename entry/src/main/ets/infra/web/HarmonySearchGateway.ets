@@ -1,10 +1,20 @@
 import { asRecord, parseJsonObject, readArray, readString } from '../../common/JsonUtil';
+import { errorMessage } from '../../common/CancelToken';
 import { itemKeyFor } from '../../common/WebUrl';
 import { WatchItem } from '../../domain/watch/WatchModels';
 import { SearchGateway } from '../../domain/watch/WatchPorts';
+import { BILIBILI_POPULAR_API, isBilibiliHotQuery, parseBilibiliPopularItems } from './BilibiliHotParser';
 import { htmlToText } from './HtmlTextExtractor';
 import { HttpFetcher, HttpRequestSpec } from './HttpFetcher';
 import { SearchConfigStore, SEARCH_PROVIDER_BRAVE, SEARCH_PROVIDER_TAVILY } from './SearchConfigStore';
+import {
+  buildBingSearchUrl,
+  buildGoogleNewsSearchUrl,
+  isAiNewsQuery,
+  normalizeSearchLimit,
+  parseSearchFeed,
+  QBIT_AI_FEED_URL
+} from './SearchFeedSupport';
 
 const TAVILY_ENDPOINT: string = 'https://api.tavily.com/search';
 const BRAVE_ENDPOINT: string = 'https://api.search.brave.com/res/v1/news/search';
@@ -24,16 +34,124 @@ export class HarmonySearchGateway implements SearchGateway {
   }
 
   async isConfigured(): Promise<boolean> {
-    return this.config.isConfigured();
+    return true;
   }
 
   async search(query: string, limit: number): Promise<WatchItem[]> {
+    const boundedLimit = normalizeSearchLimit(limit);
+    if (isBilibiliHotQuery(query)) {
+      try {
+        const hotItems = await this.fetchBilibiliHot(boundedLimit);
+        if (hotItems.length > 0) {
+          return hotItems;
+        }
+      } catch (err) {
+      }
+    }
     const provider = await this.config.getProvider();
     const apiKey = await this.config.getApiKey();
-    if (provider.length === 0 || apiKey.length === 0) {
-      throw new Error('尚未配置搜索服务，请先在设置中配置搜索源或为关注任务提供 Feed 地址');
+    if (provider.length > 0 && apiKey.length > 0) {
+      try {
+        const configuredItems = await this.perform(provider, apiKey, query, boundedLimit);
+        if (configuredItems.length > 0) {
+          return configuredItems;
+        }
+      } catch (err) {
+      }
     }
-    return this.perform(provider, apiKey, query, limit);
+    return this.searchDefault(query, boundedLimit);
+  }
+
+  /**
+   * 抓取哔哩哔哩官方热门接口并转为统一条目。
+   * @param limit 最多条数。
+   * @returns 热门视频条目。
+   */
+  private async fetchBilibiliHot(limit: number): Promise<WatchItem[]> {
+    const headers: Record<string, string> = {};
+    headers['Accept'] = 'application/json, text/plain;q=0.9, */*;q=0.5';
+    headers['Referer'] = 'https://www.bilibili.com/';
+    const response = await this.fetcher.request(new HttpRequestSpec(BILIBILI_POPULAR_API, 'GET', headers));
+    return parseBilibiliPopularItems(response.body, limit);
+  }
+
+  /**
+   * 构造 RSS 抓取请求头。
+   * @returns 请求头。
+   */
+  private feedHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {};
+    headers['Accept'] = 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.5';
+    return headers;
+  }
+
+  /**
+   * 追加去重后的搜索结果。
+   * @param target 目标列表。
+   * @param seenKeys 已见 key 集合。
+   * @param incoming 新条目。
+   * @param max 最大条数。
+   */
+  private appendUnique(target: WatchItem[], seenKeys: Set<string>, incoming: WatchItem[], max: number): void {
+    for (let i = 0; i < incoming.length && target.length < max; i++) {
+      const item = incoming[i];
+      if (seenKeys.has(item.key)) {
+        continue;
+      }
+      seenKeys.add(item.key);
+      target.push(item);
+    }
+  }
+
+  /**
+   * 无需 API Key 的默认搜索：AI 查询优先补充量子位 RSS，再尝试 Google News RSS 与 Bing RSS。
+   * @param query 搜索关键词。
+   * @param limit 最多条数。
+   * @returns 搜索结果条目。
+   */
+  private async searchDefault(query: string, limit: number): Promise<WatchItem[]> {
+    const boundedLimit = normalizeSearchLimit(limit);
+    const collected: WatchItem[] = [];
+    const seenKeys = new Set<string>();
+    let lastError: Object | null = null;
+
+    if (isAiNewsQuery(query)) {
+      try {
+        const feedUrl = QBIT_AI_FEED_URL;
+        const response = await this.fetcher.request(new HttpRequestSpec(feedUrl, 'GET', this.feedHeaders()));
+        this.appendUnique(collected, seenKeys, parseSearchFeed(response.body, feedUrl, '量子位', boundedLimit),
+          boundedLimit);
+      } catch (err) {
+        lastError = err as Object;
+      }
+    }
+
+    if (collected.length < boundedLimit) {
+      try {
+        const googleUrl = buildGoogleNewsSearchUrl(query, boundedLimit);
+        const response = await this.fetcher.request(new HttpRequestSpec(googleUrl, 'GET', this.feedHeaders()));
+        this.appendUnique(collected, seenKeys,
+          parseSearchFeed(response.body, googleUrl, 'Google News', boundedLimit), boundedLimit);
+      } catch (err) {
+        lastError = err as Object;
+      }
+    }
+
+    if (collected.length < boundedLimit) {
+      try {
+        const bingUrl = buildBingSearchUrl(query, boundedLimit);
+        const response = await this.fetcher.request(new HttpRequestSpec(bingUrl, 'GET', this.feedHeaders()));
+        this.appendUnique(collected, seenKeys, parseSearchFeed(response.body, bingUrl, 'Bing', boundedLimit),
+          boundedLimit);
+      } catch (err) {
+        lastError = err as Object;
+      }
+    }
+
+    if (collected.length === 0 && lastError !== null) {
+      throw lastError instanceof Error ? lastError : new Error(errorMessage(lastError));
+    }
+    return collected;
   }
 
   async testConnection(provider: string, apiKey: string): Promise<string> {

@@ -61,7 +61,7 @@ export class GetTaskResultTool implements AgentTool {
 export class CancelTaskTool implements AgentTool {
   readonly name: string = 'cancel_task';
   readonly description: string = '取消一个待触发、待确认或失败的任务（任务执行中无法取消）。';
-  readonly requiresConfirmation: boolean = true;
+  readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('task', 'tasks', false, false,
     ['取消', '停止', '取消任务', '停止任务', '不用提醒了', '取消委托', '取消关注']);
   readonly parameters: Record<string, Object> = taskIdSchema('要取消的任务 ID。');
@@ -85,8 +85,8 @@ export class CancelTaskTool implements AgentTool {
  */
 export class RunTaskNowTool implements AgentTool {
   readonly name: string = 'run_task_now';
-  readonly description: string = '立即执行一个待触发或失败的任务；若任务需要工具确认会进入待确认状态。';
-  readonly requiresConfirmation: boolean = true;
+  readonly description: string = '立即执行一个待触发或失败的任务并记录执行结果。';
+  readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('task', 'tasks', false, false,
     ['立即执行', '马上执行', '马上运行', '现在执行任务', '立刻处理任务']);
   readonly parameters: Record<string, Object> = taskIdSchema('要执行的任务 ID。');
@@ -111,7 +111,7 @@ export class RunTaskNowTool implements AgentTool {
 export class RetryTaskTool implements AgentTool {
   readonly name: string = 'retry_task';
   readonly description: string = '重试一个失败的任务。';
-  readonly requiresConfirmation: boolean = true;
+  readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('task', 'tasks', false, false, ['重试', '重试任务', '再试一次任务', '重新执行']);
   readonly parameters: Record<string, Object> = taskIdSchema('要重试的任务 ID。');
 
@@ -135,7 +135,7 @@ export class RetryTaskTool implements AgentTool {
 export class DeleteTaskTool implements AgentTool {
   readonly name: string = 'delete_task';
   readonly description: string = '删除已完成、已取消或失败的任务及其执行记录，不可恢复。';
-  readonly requiresConfirmation: boolean = true;
+  readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('task', 'tasks', false, false,
     ['删除', '移除', '删除任务', '移除任务', '清理任务']);
   readonly parameters: Record<string, Object> = taskIdSchema('要删除的任务 ID。');

@@ -13,7 +13,7 @@ class ScoredTool {
 }
 
 /**
- * 工具目录：管理工具包，并按查询上下文动态选择每轮注入模型的工具子集。
+ * 工具目录：管理工具包，按固定顺序导出全部工具定义，并保留基于查询的子集选择能力。
  */
 export class ToolCatalog {
   private packs: ToolPack[] = [];
@@ -164,6 +164,22 @@ export class ToolCatalog {
       selected.push(scored[i].tool);
     }
     return selected;
+  }
+
+  /**
+   * 按工具包注册顺序导出全部工具定义，顺序不随查询变化。
+   * @returns 全部工具定义列表。
+   */
+  allDefinitions(): ToolDefinition[] {
+    const definitions: ToolDefinition[] = [];
+    for (let p = 0; p < this.packs.length; p++) {
+      const pack = this.packs[p];
+      for (let t = 0; t < pack.tools.length; t++) {
+        const tool = pack.tools[t];
+        definitions.push(new ToolDefinition(tool.name, tool.description, tool.parameters));
+      }
+    }
+    return definitions;
   }
 
   /**

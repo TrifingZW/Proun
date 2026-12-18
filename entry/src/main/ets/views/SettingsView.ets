@@ -316,7 +316,7 @@ export struct SettingsView {
             MotionReveal() {
               this.ConfigCard(config)
             }
-          }, (config: ModelConfig) => config.id)
+          }, (config: ModelConfig) => this.configCardKey(config))
 
           if (this.formVisible) {
             this.ConfigForm()
@@ -386,6 +386,16 @@ export struct SettingsView {
     }
     .width('100%')
     .padding({ right: 4, bottom: 4 })
+  }
+
+  /**
+   * 生成模型配置卡片的渲染键，包含可编辑字段以便保存后刷新卡片。
+   * @param config 模型配置。
+   * @returns 渲染键。
+   */
+  private configCardKey(config: ModelConfig): string {
+    return `${config.id}_${config.name}_${config.baseUrl}_${config.model}_${config.temperature}_` +
+      `${config.maxTokens}_${config.streamEnabled ? '1' : '0'}`;
   }
 
   @Builder
@@ -576,7 +586,7 @@ export struct SettingsView {
         .width('100%')
         .alignItems(VerticalAlign.Center)
 
-        Text('用于“每天关注某领域”任务按主题搜索；未配置时可只使用 Feed 地址。')
+        Text('用于“每天关注某领域”任务按主题搜索；未配置时自动使用内置 AI 新闻与 Bing 搜索，也可只使用 Feed 地址。')
           .fontSize(11)
           .lineHeight(16)
           .fontColor(UI_MUTED)

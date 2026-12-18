@@ -66,9 +66,9 @@ export default function toolSchemaTest() {
       expect(alarm.name).assertEqual('set_alarm');
       expect(phone.name).assertEqual('call_phone');
       expect(sms.name).assertEqual('send_sms');
-      expect(alarm.requiresConfirmation).assertTrue();
-      expect(phone.requiresConfirmation).assertTrue();
-      expect(sms.requiresConfirmation).assertTrue();
+      expect(alarm.requiresConfirmation).assertFalse();
+      expect(phone.requiresConfirmation).assertFalse();
+      expect(sms.requiresConfirmation).assertFalse();
       const schema = asRecord(parseJsonObject(JSON.stringify(sms.parameters)));
       const required = schema === null ? null : schema['required'];
       expect(Array.isArray(required)).assertTrue();

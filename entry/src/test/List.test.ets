@@ -20,6 +20,7 @@ import noteToolsTest from './NoteTools.test';
 import webToolsTest from './WebTools.test';
 import taskControlToolsTest from './TaskControlTools.test';
 import toolSuiteTest from './ToolSuite.test';
+import webProvidersTest from './WebProviders.test';
 
 export default function testsuite() {
   localUnitTest();
@@ -44,4 +45,5 @@ export default function testsuite() {
   webToolsTest();
   taskControlToolsTest();
   toolSuiteTest();
+  webProvidersTest();
 }

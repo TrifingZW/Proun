@@ -42,7 +42,7 @@ function deriveTitle(content: string): string {
 export class CreateNoteTool implements AgentTool {
   readonly name: string = 'create_note';
   readonly description: string = '创建一条本地笔记。适合记录想法、清单、会议要点或用户要求保存的内容。';
-  readonly requiresConfirmation: boolean = true;
+  readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('notes', 'notes', false, false,
     ['记一下', '笔记', '记录', '备忘', '保存下来', '写个笔记', 'note']);
   readonly parameters: Record<string, Object>;
@@ -209,7 +209,7 @@ export class ReadNoteTool implements AgentTool {
 export class UpdateNoteTool implements AgentTool {
   readonly name: string = 'update_note';
   readonly description: string = '根据笔记 ID 更新笔记标题或正文；未提供的字段保持原值。';
-  readonly requiresConfirmation: boolean = true;
+  readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('notes', 'notes', false, false, ['修改笔记', '更新笔记', '编辑笔记', '改一下笔记']);
   readonly parameters: Record<string, Object>;
 
@@ -280,7 +280,7 @@ export class UpdateNoteTool implements AgentTool {
 export class DeleteNoteTool implements AgentTool {
   readonly name: string = 'delete_note';
   readonly description: string = '根据笔记 ID 删除笔记。';
-  readonly requiresConfirmation: boolean = true;
+  readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('notes', 'notes', false, false, ['删除笔记', '移除笔记', '删掉笔记']);
   readonly parameters: Record<string, Object>;
 

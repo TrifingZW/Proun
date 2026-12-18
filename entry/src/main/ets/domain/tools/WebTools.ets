@@ -20,10 +20,10 @@ function truncateWebText(text: string, maxLength: number): string {
  */
 export class WebSearchTool implements AgentTool {
   readonly name: string = 'web_search';
-  readonly description: string = '使用用户已配置的搜索服务（Tavily/Brave）搜索网页或新闻，返回标题、链接与摘要。';
+  readonly description: string = '搜索网页或新闻并返回标题、链接与摘要。已配置 Tavily/Brave 时优先使用，未配置或失败时自动使用内置新闻搜索与 Bing 搜索。';
   readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('web', 'web', true, false,
-    ['搜索', '查一下', '搜一下', '网上', '新闻', '最新消息', '热点', '热搜', 'search', 'web', '冲浪']);
+    ['搜索', '查一下', '搜一下', '网上', '新闻', '最新消息', '热点', '热搜', 'AI 新闻', 'search', 'web', '冲浪']);
   readonly parameters: Record<string, Object>;
 
   constructor() {
@@ -88,11 +88,11 @@ export class WebSearchTool implements AgentTool {
  */
 export class WebFetchTool implements AgentTool {
   readonly name: string = 'web_fetch';
-  readonly description: string = '抓取一个 http/https 网页并提取纯文本内容（不支持 JS 渲染页面），文本最多返回 4000 字符。';
+  readonly description: string = '抓取一个 http/https 网页并提取纯文本内容（不支持 JS 渲染页面），文本最多返回 4000 字符；哔哩哔哩热门页面和热门接口会自动解析为热门视频列表。';
   readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('web', 'web', true, false,
     ['网页内容', '读取网页', '打开网页内容', '抓取网页', '网站内容', '拉取', '抓取', '热点', '热门', '网页',
-      '页面', '链接', 'fetch page']);
+      '页面', '链接', '哔哩哔哩', 'bilibili', 'B站', 'fetch page']);
   readonly parameters: Record<string, Object>;
 
   constructor() {

@@ -130,7 +130,7 @@ export default function noteToolsTest() {
       const gateway = new MemoryNoteGateway();
       context.notes = gateway;
       expect((await create.execute(parseToolArgumentsJson('{"content":""}'), context)).ok).assertFalse();
-      expect(create.requiresConfirmation).assertTrue();
+      expect(create.requiresConfirmation).assertFalse();
       expect((await new ListNotesTool().execute(parseToolArgumentsJson('{"limit":0}'), context)).ok)
         .assertFalse();
       const longTitleArgs: Record<string, Object> = {};

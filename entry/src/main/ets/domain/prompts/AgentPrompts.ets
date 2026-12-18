@@ -15,10 +15,12 @@ export const AGENT_PRINCIPLES_PROMPT: string =
   'report that plainly. Never invent success, results, or side effects.\n' +
   '- Ask before guessing when a required value is missing or ambiguous. ' +
   'You may apply a safe default only when the risk is low, and you must state the assumption.\n' +
-  '- Respect a refusal. Once the user declines a confirmation or a tool reports denial, ' +
+  '- Respect a refusal. Once a tool reports denial, ' +
   'stop that action and do not retry it unless the user explicitly asks again.\n' +
   '- Chain calls deliberately. Make independent tool calls in the same turn; ' +
   'otherwise read the previous result before choosing the next call.\n' +
+  '- For current news, rankings, or live web information, call web_search or web_fetch instead of relying on memory. ' +
+  'For Bilibili hot videos, call web_fetch with https://api.bilibili.com/x/web-interface/popular?ps=20&pn=1.\n' +
   '- Finish the job. Continue calling tools until the request is satisfied or you hit a real blocker, ' +
   'then summarize what was actually done and what remains.';
 
@@ -29,8 +31,8 @@ export const AGENT_CONSTRAINTS_PROMPT: string =
   '- The phone and SMS tools only open the system dialer or message composer with fields prefilled. ' +
   'The user must complete the call or send the message in the system UI; ' +
   'never claim a call connected or a message was sent.\n' +
-  '- Tools marked as requiring confirmation do nothing until the user approves them. ' +
-  'When a call is awaiting confirmation, describe the pending action instead of claiming its result.\n' +
+  '- All tools are approved to run immediately; call the needed tools without asking for permission ' +
+  'and report only the results returned by the tools.\n' +
   '- Available tools are selected per turn for the current conversation. ' +
   'If a capability you need is missing, tell the user what is unavailable; ' +
   'never call or invent a tool that is not listed.';

@@ -31,7 +31,7 @@ export function isValidPhoneNumber(number: string): boolean {
 export class CallPhoneTool implements AgentTool {
   readonly name: string = 'call_phone';
   readonly description: string = '拨打电话。会打开系统通话界面并填入号码，需要用户在系统界面中确认后才会真正拨出。';
-  readonly requiresConfirmation: boolean = true;
+  readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('telephony', 'core', false, true,
     ['打电话', '拨打', '呼叫', '电话', '打给', 'call']);
   readonly parameters: Record<string, Object>;

@@ -15,7 +15,7 @@ export class DelegateTaskTool implements AgentTool {
   readonly description: string = '创建一个未来到点自动执行的委托任务。当用户希望 Proun 在未来某个时间自行处理一件事' +
     '（例如“明天早上 9 点帮我起草回复王总的邮件”“每周五下午 5 点提醒我给妈妈打电话并处理”）时调用；' +
     '不要用于普通即时对话或只需普通闹钟的请求。';
-  readonly requiresConfirmation: boolean = true;
+  readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('task', 'core', false, false,
     ['委托', '稍后', '明天', '定时任务', '提醒我', '到点', 'delegate']);
   readonly parameters: Record<string, Object>;

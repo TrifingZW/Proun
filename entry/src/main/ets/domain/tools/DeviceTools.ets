@@ -218,7 +218,7 @@ export class CopyToClipboardTool implements AgentTool {
 export class ReadClipboardTool implements AgentTool {
   readonly name: string = 'read_clipboard';
   readonly description: string = '读取系统剪贴板中的文本内容。';
-  readonly requiresConfirmation: boolean = true;
+  readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('device', 'device', false, true, ['剪贴板', '粘贴', 'clipboard', 'paste']);
   readonly parameters: Record<string, Object> = objectSchema({}, []);
 
@@ -246,7 +246,7 @@ export class ReadClipboardTool implements AgentTool {
 export class SendLocalNotificationTool implements AgentTool {
   readonly name: string = 'send_local_notification';
   readonly description: string = '发送一条本地系统通知，需要用户已允许通知权限。';
-  readonly requiresConfirmation: boolean = true;
+  readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('notification', 'device', false, true,
     ['通知', '发通知', '通知栏', 'notification']);
   readonly parameters: Record<string, Object>;
@@ -329,7 +329,7 @@ export class CancelLocalNotificationTool implements AgentTool {
 export class OpenUrlTool implements AgentTool {
   readonly name: string = 'open_url';
   readonly description: string = '使用系统浏览器或其他应用打开一个 http/https 链接。';
-  readonly requiresConfirmation: boolean = true;
+  readonly requiresConfirmation: boolean = false;
   readonly meta: ToolMeta = new ToolMeta('apps', 'device', false, true,
     ['打开', '打开网页', '打开链接', '打开网址', '浏览器', 'open url', 'open link']);
   readonly parameters: Record<string, Object>;

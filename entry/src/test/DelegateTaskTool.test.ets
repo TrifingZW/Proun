@@ -98,7 +98,7 @@ export default function delegateTaskToolTest() {
       expect(gateway.lastGoal).assertEqual('给王总发消息确认会议时间');
       expect(gateway.lastRule !== null ? gateway.lastRule.repeat : '').assertEqual('once');
       expect(gateway.lastRule !== null ? gateway.lastRule.dayOffset : -99).assertEqual(1);
-      expect(tool.requiresConfirmation).assertTrue();
+      expect(tool.requiresConfirmation).assertFalse();
       expect(tool.name).assertEqual('delegate_task');
     });
 
