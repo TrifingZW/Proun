@@ -47,6 +47,23 @@ Proun 以受控工具与任务为中心组织能力。
 - **界面与动效**：构成主义主题色板、几何徽记、直角硬边与错位硬影；统一的入场、切换、按压与运行指示动效；沉浸式透明系统状态栏与导航栏，自动避让顶部与底部安全区。
 - **验证体系**：`entry/src/test` 下提供基于 Hypium 的本地单元测试，覆盖智能体循环、SSE 与流式累积、历史裁剪、工具目录与参数校验、时间与任务调度、每日关注、网页解析、Markdown 解析等模块。
 
+## 界面预览
+
+以下为根据 `entry/src/main/ets/views`、`pages/Index.ets` 与 `UiTheme.ets` 的布局、文案和配色，使用 HTML/CSS 高保真重建并由无头 Microsoft Edge 渲染的界面效果图（1700×1550），用于展示四标签页的构成主义视觉风格；不是真机/模拟器运行截图。
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/ui-chat-sessions.png" alt="Proun 对话页与会话页界面效果图" width="100%" />
+      <br /><sub>01 对话 · 03 会话</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/ui-tasks-settings.png" alt="Proun 委托页与设置页界面效果图" width="100%" />
+      <br /><sub>02 委托 · 04 设置</sub>
+    </td>
+  </tr>
+</table>
+
 ## 行为
 
 1. **启动与依赖装配**：`EntryAbility` 加载 `pages/Index`，并捕获 Want 中的 `taskId`，使委托任务的系统提醒与本地通知可以直达对应任务详情。`AppServices.create` 打开本地 RDB 与 Preferences，装配仓储、OpenAI 兼容客户端、工具注册表与工具目录、任务调度器、任务执行器、关注执行器、任务服务与智能体运行器。页面重新显示时由 `TaskController` 触发 `TaskService.handleForeground`：将超过 3 分钟仍处于运行中的陈旧任务标记为失败，补跑最多 5 个到期任务，并刷新后台周期工作。
